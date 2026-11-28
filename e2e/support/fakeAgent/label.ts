@@ -961,7 +961,13 @@ function upcaDigits(value: string): boolean {
 export function encodeSymbol(
   kind: string,
   value: string,
-): { quiet: number; modules: number[]; side?: number; rows?: number } | null {
+): {
+  quiet: number;
+  modules: number[];
+  side?: number;
+  rows?: number;
+  aspect?: number;
+} | null {
   const v = value.trim();
   if (v === "") return null;
   if (
@@ -992,7 +998,13 @@ export function encodeSymbol(
         modules.push(on ? 1 : 0);
       }
     }
-    return { quiet: 4, modules, side: cols, rows };
+    return {
+      quiet: 4,
+      modules,
+      side: cols,
+      rows,
+      aspect: kind === "pdf417" ? 4 : 1,
+    };
   }
   // Linear barcodes: code39, code93, ean13, upca, itf, and the default
   // (Code128 for "_").

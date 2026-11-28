@@ -99,6 +99,8 @@ pub struct SymbolEncoding {
     /// symbols (where it equals `side`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rows: Option<usize>,
+    /// Module height / width (4 for PDF417, 1 for square symbols).
+    pub aspect: f64,
 }
 
 /// Encode a barcode or QR value the way the renderer will draw it, so
@@ -116,6 +118,7 @@ pub fn label_encode_symbol(kind: String, value: String) -> Option<SymbolEncoding
             modules: m.modules,
             side: Some(m.side),
             rows: Some(m.side),
+            aspect: 1.0,
         });
     }
     if ["datamatrix", "pdf417", "aztec"].contains(&kind.as_str()) {
@@ -129,6 +132,7 @@ pub fn label_encode_symbol(kind: String, value: String) -> Option<SymbolEncoding
             modules: m.modules,
             side: Some(m.cols),
             rows: Some(m.rows),
+            aspect: m.aspect,
         });
     }
     let kind = match kind.as_str() {
@@ -148,6 +152,7 @@ pub fn label_encode_symbol(kind: String, value: String) -> Option<SymbolEncoding
         modules,
         side: None,
         rows: None,
+        aspect: 1.0,
     })
 }
 

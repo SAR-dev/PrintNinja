@@ -98,8 +98,9 @@ function symbolFits(
   if (dpi === null || box_mm <= 0) return true;
   const cols = enc.side ?? 1;
   const rows = enc.rows ?? cols;
+  const aspect = enc.aspect ?? 1;
   const total = enc.side
-    ? Math.max(cols, rows) + 2 * enc.quiet
+    ? Math.max(cols + 2 * enc.quiet, (rows + 2 * enc.quiet) * aspect)
     : enc.modules.length + 2 * enc.quiet;
   return (box_mm * dpi) / 25.4 / total >= 1;
 }
@@ -291,18 +292,22 @@ function QrGlyph({
   }
   const cols = enc.side ?? 1;
   const rows = enc.rows ?? cols;
-  const longest = Math.max(cols, rows);
-  const cell = h / (longest + 2 * enc.quiet);
-  // Centre a rectangular symbol the way the raster renderer does.
-  const offX = ((longest - cols) / 2) * cell;
-  const offY = ((longest - rows) / 2) * cell;
+  const aspect = enc.aspect ?? 1;
+  const cellW = Math.min(
+    h / (cols + 2 * enc.quiet),
+    h / ((rows + 2 * enc.quiet) * aspect),
+  );
+  const cellH = cellW * aspect;
+  // Centre the symbol (quiet zone included) the way the renderer does.
+  const offX = (h - (cols + 2 * enc.quiet) * cellW) / 2 + enc.quiet * cellW;
+  const offY = (h - (rows + 2 * enc.quiet) * cellH) / 2 + enc.quiet * cellH;
   let d = "";
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (enc.modules[r * cols + c] === 0) continue;
-      const px = x + offX + (c + enc.quiet) * cell;
-      const py = y + offY + (r + enc.quiet) * cell;
-      d += `M${px * scale} ${py * scale}h${cell * scale}v${cell * scale}h${-cell * scale}Z`;
+      const px = x + offX + c * cellW;
+      const py = y + offY + r * cellH;
+      d += `M${px * scale} ${py * scale}h${cellW * scale}v${cellH * scale}h${-cellW * scale}Z`;
     }
   }
   return (

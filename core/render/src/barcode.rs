@@ -31,6 +31,9 @@ pub const MATRIX_QUIET_MODULES: usize = 4;
 struct Matrix {
     cols: usize,
     rows: usize,
+    /// Module height divided by module width. PDF417's writer scales
+    /// modules 1:4; the square symbologies use 1.
+    aspect: f64,
     modules: Vec<u8>,
 }
 
@@ -56,7 +59,10 @@ fn encode_matrix(kind: &BarcodeKind, value: &str) -> Option<Matrix> {
     let m = MultiFormatWriter.encode(value, &format, 400, 200).ok()?;
     let [x0, y0, bw, bh] = m.getEnclosingRectangle()?;
     let (x0, y0, bw, bh) = (x0 as usize, y0 as usize, bw as usize, bh as usize);
-    let mut scale = 0usize;
+    // Horizontal and vertical runs scale differently for PDF417 (1:4),
+    // so they must be measured separately. A single GCD would report
+    // four times as many rows as the symbol actually has.
+    let mut scale_x = 0usize;
     for y in y0..y0 + bh {
         let mut x = x0;
         while x < x0 + bw {
@@ -65,24 +71,39 @@ fn encode_matrix(kind: &BarcodeKind, value: &str) -> Option<Matrix> {
             while end < x0 + bw && m.get(end as u32, y as u32) == dark {
                 end += 1;
             }
-            scale = gcd(scale, end - x);
+            scale_x = gcd(scale_x, end - x);
             x = end;
         }
     }
-    if scale == 0 {
+    let mut scale_y = 0usize;
+    for x in x0..x0 + bw {
+        let mut y = y0;
+        while y < y0 + bh {
+            let dark = m.get(x as u32, y as u32);
+            let mut end = y;
+            while end < y0 + bh && m.get(x as u32, end as u32) == dark {
+                end += 1;
+            }
+            scale_y = gcd(scale_y, end - y);
+            y = end;
+        }
+    }
+    if scale_x == 0 || scale_y == 0 {
         return None;
     }
-    let cols = bw / scale;
-    let rows = bh / scale;
+    let cols = bw / scale_x;
+    let rows = bh / scale_y;
+    let aspect = scale_y as f64 / scale_x as f64;
     let mut modules = Vec::with_capacity(cols * rows);
     for y in 0..rows {
         for x in 0..cols {
-            modules.push(m.get((x0 + x * scale) as u32, (y0 + y * scale) as u32) as u8);
+            modules.push(m.get((x0 + x * scale_x) as u32, (y0 + y * scale_y) as u32) as u8);
         }
     }
     Some(Matrix {
         cols,
         rows,
+        aspect,
         modules,
     })
 }
@@ -121,6 +142,8 @@ fn itf14_digits(value: &str) -> Option<String> {
 pub struct MatrixEncoding {
     pub cols: usize,
     pub rows: usize,
+    /// Module height / width; 4 for PDF417, 1 for square symbols.
+    pub aspect: f64,
     pub modules: Vec<u8>,
 }
 
@@ -129,6 +152,7 @@ pub fn matrix_encoding(kind: &BarcodeKind, value: &str) -> Option<MatrixEncoding
     encode_matrix(kind, value).map(|m| MatrixEncoding {
         cols: m.cols,
         rows: m.rows,
+        aspect: m.aspect,
         modules: m.modules,
     })
 }
@@ -237,14 +261,18 @@ impl Renderer {
         if box_w <= 0 || box_h <= 0 || matrix.cols == 0 || matrix.rows == 0 {
             return;
         }
-        let cols = matrix.cols + 2 * MATRIX_QUIET_MODULES;
-        let rows = matrix.rows + 2 * MATRIX_QUIET_MODULES;
-        let cell = (box_w as f64 / cols as f64).min(box_h as f64 / rows as f64);
-        if cell <= 0.0 {
+        let cols = (matrix.cols + 2 * MATRIX_QUIET_MODULES) as f64;
+        let rows = (matrix.rows + 2 * MATRIX_QUIET_MODULES) as f64;
+        let aspect = matrix.aspect.max(0.1);
+        // Choose the module width that fits both axes; PDF417 modules are
+        // four times taller than wide, so its height needs more room.
+        let cell_w = (box_w as f64 / cols).min(box_h as f64 / (rows * aspect));
+        if cell_w <= 0.0 {
             return;
         }
-        let symbol_w = cell * matrix.cols as f64;
-        let symbol_h = cell * matrix.rows as f64;
+        let cell_h = cell_w * aspect;
+        let symbol_w = cell_w * matrix.cols as f64;
+        let symbol_h = cell_h * matrix.rows as f64;
         let left = (box_w as f64 - symbol_w) / 2.0;
         let top = (box_h as f64 - symbol_h) / 2.0;
         let x0 = crate::geometry::signed_dots(x_mm, self.dpi);
@@ -255,10 +283,10 @@ impl Renderer {
             }
             let col = i % matrix.cols;
             let row = i / matrix.cols;
-            let px = x0 + (left + (col + MATRIX_QUIET_MODULES) as f64 * cell).round() as i64;
-            let py = y0 + (top + (row + MATRIX_QUIET_MODULES) as f64 * cell).round() as i64;
-            let px1 = x0 + (left + (col + MATRIX_QUIET_MODULES + 1) as f64 * cell).round() as i64;
-            let py1 = y0 + (top + (row + MATRIX_QUIET_MODULES + 1) as f64 * cell).round() as i64;
+            let px = x0 + (left + (col + MATRIX_QUIET_MODULES) as f64 * cell_w).round() as i64;
+            let py = y0 + (top + (row + MATRIX_QUIET_MODULES) as f64 * cell_h).round() as i64;
+            let px1 = x0 + (left + (col + MATRIX_QUIET_MODULES + 1) as f64 * cell_w).round() as i64;
+            let py1 = y0 + (top + (row + MATRIX_QUIET_MODULES + 1) as f64 * cell_h).round() as i64;
             self.fill(px, py, px1, py1);
         }
     }
@@ -446,19 +474,26 @@ mod tests {
     }
 
     /// Decode a rendered page with a multi-format reader: the round-trip
-    /// proof that what the renderer draws is a scannable symbol.
+    /// proof that what the renderer draws is a scannable symbol. The
+    /// detector's binarizer has scale-dependent blind spots (PDF417 at
+    /// 8×, 1-D codes at 1×), so try a few rasterisations before giving up.
     fn decode(p: &Bitmap) -> String {
-        let pixels = page_pixels(p, 8);
-        let w = (p.width() * 8) as usize;
-        let h = (p.height() * 8) as usize;
-        let source = RGBLuminanceSource::new_with_width_height_pixels(w, h, &pixels)
-            .unwrap_or_else(|e| panic!("rasterize the page: {e}"));
-        let mut bitmap = BinaryBitmap::new(GlobalHistogramBinarizer::new(source));
-        MultiFormatReader::default()
-            .decode(&mut bitmap)
-            .unwrap_or_else(|e| panic!("decode the page: {e}"))
-            .getText()
-            .to_string()
+        let mut last = String::new();
+        for k in [8u32, 4, 2, 1] {
+            let pixels = page_pixels(p, k);
+            let w = (p.width() * k) as usize;
+            let h = (p.height() * k) as usize;
+            let source = match RGBLuminanceSource::new_with_width_height_pixels(w, h, &pixels) {
+                Ok(s) => s,
+                Err(e) => panic!("rasterize the page: {e}"),
+            };
+            let mut bitmap = BinaryBitmap::new(GlobalHistogramBinarizer::new(source));
+            match MultiFormatReader::default().decode(&mut bitmap) {
+                Ok(r) => return r.getText().to_string(),
+                Err(e) => last = e.to_string(),
+            }
+        }
+        panic!("decode the page: {last}")
     }
 
     /// The expected scanner payload for a rendered barcode box.
@@ -558,6 +593,16 @@ mod tests {
     /// The 2-D symbologies decode back to their value from the dots the
     /// renderer stamps — including rectangular PDF417, whose module grid
     /// is not square.
+
+    #[test]
+    fn pdf417_keeps_its_wide_and_short_module_grid() {
+        let m = encode_matrix(&BarcodeKind::Pdf417, "HELLO").unwrap();
+        assert_eq!(m.cols, 103);
+        assert_eq!(m.rows, 6);
+        assert_eq!(m.aspect, 4.0);
+        assert_eq!(m.modules.len(), 103 * 6);
+    }
+
     #[test]
     fn two_d_symbols_round_trip_through_a_scanner() {
         for (kind, value) in [

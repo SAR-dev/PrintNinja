@@ -919,6 +919,8 @@ export interface SymbolEncoding {
   side?: number;
   /** The matrix's row count; absent for linear barcodes. */
   rows?: number;
+  /** Module height / width; 4 for PDF417, 1 otherwise. */
+  aspect?: number;
 }
 
 /** The argument of `label_prepare` and `label_print`. */
