@@ -257,21 +257,21 @@ describe("body limit", () => {
 });
 
 describe("docs gating", () => {
-  it("serves /docs and /openapi.json when enabled", async () => {
+  it("serves /api-docs and /openapi.json when enabled", async () => {
     app = await buildApp({
       config: testConfig({ docsEnabled: true }),
       deps: fakeDeps(),
     });
-    expect((await app.inject({ url: "/docs" })).statusCode).toBe(200);
+    expect((await app.inject({ url: "/api-docs" })).statusCode).toBe(200);
     expect((await app.inject({ url: "/openapi.json" })).statusCode).toBe(200);
   });
 
-  it("returns the 404 envelope for /docs when disabled", async () => {
+  it("returns the 404 envelope for /api-docs when disabled", async () => {
     app = await buildApp({
       config: testConfig({ docsEnabled: false }),
       deps: fakeDeps(),
     });
-    const docs = await app.inject({ url: "/docs" });
+    const docs = await app.inject({ url: "/api-docs" });
 
     expect(docs.statusCode).toBe(404);
     const docsBody = docs.json() as { error: { code: string } };

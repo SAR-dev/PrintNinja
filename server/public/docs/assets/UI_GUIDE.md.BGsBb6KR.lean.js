@@ -1,0 +1,1 @@
+import{_ as t,o,c as a,a0 as d}from"./chunks/framework.B3_caDAF.js";const u=JSON.parse('{"title":"UI guide","description":"","frontmatter":{},"headers":[],"relativePath":"UI_GUIDE.md","filePath":"UI_GUIDE.md"}'),n={name:"UI_GUIDE.md"};function s(r,e,i,c,l,h){return o(),a("div",null,[...e[0]||(e[0]=[d("",110)])])}const g=t(n,[["render",s]]);export{u as __pageData,g as default};

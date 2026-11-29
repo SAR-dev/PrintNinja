@@ -8,7 +8,7 @@ Terms are written *plain word first, technical name second*.
 ## The pipeline
 
 - **Template** — your saved layout, in one of two kinds: a **document template** or a **label template**. Each saved version has its own ID, so devices can agree on exactly which copy a print used.
-- **Document template** — the HTML and CSS kind, for document (office) printers: `{{placeholders}}` where your data goes, with barcodes and QR codes drawable from the data.
+- **Document template** — the HTML and CSS kind, for document (office) printers: `&#123;&#123;placeholders&#125;&#125;` where your data goes, with barcodes and QR codes drawable from the data.
 - **Label template** — the canvas kind, for thermal receipt and label printers: text, barcodes, QR codes, images, lines, rectangles, frames and groups placed in millimetres. Labels live on the device only — they are not synced or shared to the community.
 - **Track** — the side a template is on: *document* (HTML and CSS) or *label* (a scene drawn in millimetres). The app follows the track to send each job down the right print path, and refuses a request that mixes the two.
 - **Data** — the JSON that fills the template: one order, a list of orders, or a test dataset.

@@ -180,8 +180,10 @@ passwords still verify and are rehashed to `argon2id` on first login.)
 ## Docs and logging
 
 ### `DOCS_ENABLED`
-Serve `/docs` and `/openapi.json`. Default: `false`; set `true`
-explicitly for a dev/staging host that needs the browser UI.
+Serve the OpenAPI browser UI at `/api-docs` and the raw document at
+`/openapi.json`. Default: `false`; set `true` explicitly for a dev/staging
+host that needs the browser UI. The user guides are always served at
+`/docs/` (English and 日本語).
 
 ### `LOG_LEVEL`
 Pino log level: `trace`, `debug`, `info`, `warn`, `error`, `fatal`.

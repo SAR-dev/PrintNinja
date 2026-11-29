@@ -1,0 +1,149 @@
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitepress";
+import { withMermaid } from "vitepress-plugin-mermaid";
+
+// Built into the share service's public dir so Vercel and the local
+// Fastify server both serve the same static pages.
+const outDir = fileURLToPath(new URL("../../server/public/docs", import.meta.url));
+
+const enSidebar = [
+  {
+    text: "For everyone",
+    items: [
+      { text: "What's new", link: "/CHANGELOG" },
+      { text: "Features", link: "/FEATURES" },
+      { text: "Print from your phone", link: "/PRINT_FROM_PHONE" },
+      { text: "Troubleshooting", link: "/TROUBLESHOOTING" },
+      { text: "Known limitations", link: "/LIMITATIONS" },
+      { text: "Glossary", link: "/GLOSSARY" },
+      { text: "Test checklist", link: "/TEST_CHECKLIST" },
+      { text: "Screenshot gallery", link: "/SCREENSHOT_GALLERY" },
+    ],
+  },
+  {
+    text: "For power users",
+    items: [
+      { text: "Templates and automation", link: "/AUTOMATION" },
+      { text: "Environment settings", link: "/ENV" },
+      { text: "Self-host the share service", link: "/RELEASE#8-share-the-server-build-docker-image-on-ghcr" },
+    ],
+  },
+  {
+    text: "For developers",
+    items: [
+      {
+        text: "Architecture",
+        items: [
+          { text: "Overview", link: "/ARCHITECTURE" },
+          { text: "Rendering and layout", link: "/architecture/RENDERING_AND_LAYOUT" },
+          { text: "Printers and transports", link: "/architecture/PRINTERS_AND_TRANSPORTS" },
+          { text: "Queue and history", link: "/architecture/QUEUE_AND_HISTORY" },
+          { text: "Phone and PC sharing", link: "/architecture/PHONE_AND_PC_SHARING" },
+        ],
+      },
+      { text: "Development", link: "/DEVELOPMENT" },
+      { text: "UI guide", link: "/UI_GUIDE" },
+      { text: "CI", link: "/CI" },
+      { text: "Release", link: "/RELEASE" },
+      { text: "Signing", link: "/SIGNING" },
+      { text: "Screenshots", link: "/SCREENSHOTS" },
+    ],
+  },
+  { text: "Project", link: "/project-overview" },
+];
+
+const jaSidebar = [
+  {
+    text: "はじめに",
+    items: [
+      { text: "新機能", link: "/CHANGELOG" },
+      { text: "機能一覧", link: "/ja/FEATURES" },
+      { text: "スマホから印刷する", link: "/ja/PRINT_FROM_PHONE" },
+      { text: "トラブルシューティング", link: "/ja/TROUBLESHOOTING" },
+      { text: "制限事項", link: "/ja/LIMITATIONS" },
+      { text: "用語集", link: "/ja/GLOSSARY" },
+      { text: "テストチェックリスト", link: "/TEST_CHECKLIST" },
+      { text: "スクリーンショット", link: "/SCREENSHOT_GALLERY" },
+    ],
+  },
+  {
+    text: "上級者向け",
+    items: [
+      { text: "テンプレートと自動化", link: "/ja/AUTOMATION" },
+      { text: "環境設定", link: "/ENV" },
+      { text: "共有サービスのセルフホスト", link: "/RELEASE#8-share-the-server-build-docker-image-on-ghcr" },
+    ],
+  },
+  {
+    text: "開発者向け",
+    items: [
+      {
+        text: "アーキテクチャ",
+        items: [
+          { text: "概要", link: "/ja/ARCHITECTURE" },
+          { text: "レンダリングとレイアウト", link: "/architecture/RENDERING_AND_LAYOUT" },
+          { text: "プリンターと通信方式", link: "/architecture/PRINTERS_AND_TRANSPORTS" },
+          { text: "キューと履歴", link: "/architecture/QUEUE_AND_HISTORY" },
+          { text: "スマホとPCの連携", link: "/architecture/PHONE_AND_PC_SHARING" },
+        ],
+      },
+      { text: "開発", link: "/DEVELOPMENT" },
+      { text: "UIガイド", link: "/UI_GUIDE" },
+      { text: "CI", link: "/CI" },
+      { text: "リリース", link: "/RELEASE" },
+      { text: "署名", link: "/SIGNING" },
+    ],
+  },
+  { text: "プロジェクト概要", link: "/project-overview" },
+];
+
+export default withMermaid(
+  defineConfig({
+    base: "/docs/",
+    outDir,
+    title: "PrintNinja Docs",
+    description: "PrintNinja documentation — English and 日本語",
+    appearance: false, // light-only, monochrome design
+    lastUpdated: false,
+    head: [["link", { rel: "icon", type: "image/svg+xml", href: "/app-icon-mono.svg" }]],
+    mermaid: {
+      theme: "base",
+      themeVariables: {
+        background: "#ffffff",
+        primaryColor: "#ffffff",
+        primaryTextColor: "#111111",
+        primaryBorderColor: "#111111",
+        lineColor: "#555555",
+        secondaryColor: "#f0f0f0",
+        tertiaryColor: "#f7f7f7",
+        fontSize: "14px",
+      },
+    },
+    locales: {
+      root: {
+        label: "English",
+        lang: "en",
+        themeConfig: {
+          nav: [{ text: "PrintNinja", link: "/" }],
+          sidebar: enSidebar,
+          outline: "Deep",
+          search: { provider: "local" },
+          editLink: false,
+          footer: { message: "PrintNinja — silent printing", copyright: "© 2026" },
+        },
+      },
+      ja: {
+        label: "日本語",
+        lang: "ja",
+        themeConfig: {
+          nav: [{ text: "PrintNinja", link: "/" }],
+          sidebar: jaSidebar,
+          outline: "Deep",
+          search: { provider: "local", options: { translations: { button: { buttonText: "検索" } } } },
+          editLink: false,
+          footer: { message: "PrintNinja — 静かな印刷", copyright: "© 2026" },
+        },
+      },
+    },
+  }),
+);

@@ -67,4 +67,4 @@ Some small badges appear in the app's top bar. Each one links to the place where
 | **Via PC** | This phone is printing through a paired PC. |
 | **Private network open** | Blocking of private network addresses is off, so data links may reach devices on your network. |
 
-[⬅️ Back to the README](../README.md)
+[⬅️ Back to the README](./project-overview.md)

@@ -1,0 +1,1 @@
+import{_ as o,o as a,c as t,a0 as d}from"./chunks/framework.B3_caDAF.js";const u=JSON.parse('{"title":"Environment variables","description":"","frontmatter":{},"headers":[],"relativePath":"ENV.md","filePath":"ENV.md"}'),r={name:"ENV.md"};function s(i,e,n,c,l,h){return a(),t("div",null,[...e[0]||(e[0]=[d("",72)])])}const m=o(r,[["render",s]]);export{u as __pageData,m as default};

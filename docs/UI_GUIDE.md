@@ -551,9 +551,9 @@ never a one-off style:
 - The language is the saved choice (Settings → General → Language, stored in `localStorage`),
   otherwise the system language, otherwise English. `<html lang>` follows it.
 - `ja.ts` is typed against `en.ts`, and `src/test/i18n.test.ts` fails when a key is missing or a
-  `{{placeholder}}` is dropped. Add every new key to both files in the same change.
-- Write strings so word order is up to the translation: pass whole values (`{{count}}`,
-  `{{name}}`) and do not build sentences from fragments in code. English-only helpers such as
+  `&#123;&#123;placeholder&#125;&#125;` is dropped. Add every new key to both files in the same change.
+- Write strings so word order is up to the translation: pass whole values (`&#123;&#123;count&#125;&#125;`,
+  `&#123;&#123;name&#125;&#125;`) and do not build sentences from fragments in code. English-only helpers such as
   `plural` and `verb` are ignored by `ja`.
 - Errors from Rust commands and the share client are shown through `describeError()`
   (`src/lib/errors.ts`), never `String(e)`. It reads the serialized `AppError` variant
