@@ -22,4 +22,23 @@ export async function rootRoutes(app: FastifyInstance): Promise<void> {
     }
     return reply.type("text/html; charset=utf-8").send(html);
   });
+
+  // The same app icon the desktop/web frontend shows in its title bar.
+  // Vercel serves server/public directly; locally this route does it.
+  app.get(
+    "/app-icon.svg",
+    { schema: { hide: true } },
+    async (_request, reply) => {
+      let svg: string;
+      try {
+        svg = await readFile(
+          path.join(process.cwd(), "public", "app-icon.svg"),
+          "utf8",
+        );
+      } catch {
+        throw new NotFoundError("App icon not found");
+      }
+      return reply.type("image/svg+xml; charset=utf-8").send(svg);
+    },
+  );
 }

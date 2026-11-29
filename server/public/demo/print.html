@@ -4,11 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Print API demo — PrintNinja</title>
+    <link rel="icon" type="image/svg+xml" href="/app-icon.svg" />
     <!-- Plain HTML + Alpine, styled with the same design as the overview page. -->
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js"></script>
     <style>
       :root {
-        color-scheme: light dark;
+        color-scheme: light;
         --bg: #F7FAFC;
         --bg-alt: #EEF5F9;
         --surface: #FFFFFF;
@@ -30,29 +31,6 @@
         --shadow-sm: 0 1px 2px rgba(22, 35, 46, 0.06);
         --shadow-md: 0 10px 30px -12px rgba(22, 35, 46, 0.20);
       }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #0D151C;
-          --bg-alt: #121D26;
-          --surface: #16232D;
-          --ink: #EEF5F8;
-          --muted: #A3B5C0;
-          --line: #2A3B47;
-          --accent: #5DADE2;
-          --accent-hover: #7FC6EE;
-          --accent-on: #0D151C;
-          --accent-soft: #17303F;
-          --accent-text: #8CCDF0;
-          --ok: #85C1AE;
-          --ok-soft: #173029;
-          --dark: #0A1116;
-          --dark-ink: #EEF5F8;
-          --dark-muted: #9DB2BF;
-          --dark-line: #24343E;
-          --shadow-sm: none;
-          --shadow-md: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
-        }
-      }
       [x-cloak] { display: none !important; }
       * { box-sizing: border-box; }
       body {
@@ -68,7 +46,7 @@
       .nav { position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid var(--line); }
       .nav .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
       .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; text-decoration: none; }
-      .brand .mark { width: 32px; height: 32px; display: grid; place-items: center; background: var(--accent); color: var(--accent-on); border-radius: 9px; font-size: 13px; }
+      .brand .mark { width: 32px; height: 32px; object-fit: contain; flex: none; }
       .back { font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; }
       .back:hover { color: var(--ink); }
       main { padding: 48px 0 72px; }
@@ -127,7 +105,7 @@
     <nav class="nav">
       <div class="wrap">
         <a class="brand" href="/">
-          <span class="mark" aria-hidden="true">PN</span>
+          <img class="mark" src="/app-icon.svg" alt="" aria-hidden="true" />
           <span>PrintNinja</span>
         </a>
         <a class="back" href="/">← Overview</a>

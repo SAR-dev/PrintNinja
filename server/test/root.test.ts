@@ -34,5 +34,19 @@ describe("GET /", () => {
     expect(html).toContain('role="img"');
     expect(html).toContain("Route diagram:");
     expect(html).not.toContain("<script src=");
+
+    // The same app icon the desktop frontend uses, not a hand-drawn stand-in.
+    expect(html).toContain('src="/app-icon.svg"');
+    expect(html).not.toContain("prefers-color-scheme");
+  });
+
+  it("serves the frontend app icon as SVG", async () => {
+    app = await buildApp({ config: testConfig(), deps: fakeDeps() });
+    const response = await app.inject({ method: "GET", url: "/app-icon.svg" });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toContain("image/svg+xml");
+    expect(response.body).toContain("<svg");
+    expect(response.body).toContain('viewBox="0 0 1024 1024"');
   });
 });

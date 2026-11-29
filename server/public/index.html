@@ -9,13 +9,10 @@
       content="Print receipts, labels and documents with one click — no print dialogs, no driver headaches. Windows, Android and Linux. Thermal and office printers. Works offline."
     />
     <meta name="theme-color" content="#2980B9" />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232980B9'/%3E%3Cpath d='M10 12V8h12v4M10 21H8v-7h16v7h-2M10 18h12v6H10z' fill='none' stroke='white' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E"
-    />
+    <link rel="icon" type="image/svg+xml" href="/app-icon.svg" />
     <style>
       :root {
-        color-scheme: light dark;
+        color-scheme: light;
         --bg: #F7FAFC;
         --bg-alt: #EEF5F9;
         --surface: #FFFFFF;
@@ -38,30 +35,6 @@
         --shadow-lg: 0 30px 60px -24px rgba(22, 35, 46, 0.32);
         --radius: 14px;
         --maxw: 1120px;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #0D151C;
-          --bg-alt: #121D26;
-          --surface: #16232D;
-          --ink: #EEF5F8;
-          --muted: #A3B5C0;
-          --line: #2A3B47;
-          --accent: #5DADE2;
-          --accent-hover: #7FC6EE;
-          --accent-on: #0D151C;
-          --accent-soft: #17303F;
-          --accent-text: #8CCDF0;
-          --ok: #85C1AE;
-          --ok-soft: #173029;
-          --dark: #0A1116;
-          --dark-ink: #EEF5F8;
-          --dark-muted: #9DB2BF;
-          --dark-line: #24343E;
-          --shadow-sm: none;
-          --shadow-md: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
-          --shadow-lg: 0 30px 60px -24px rgba(0, 0, 0, 0.7);
-        }
       }
 
       * { box-sizing: border-box; }
@@ -103,8 +76,7 @@
       .nav { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line); }
       .nav .wrap { display: flex; align-items: center; justify-content: space-between; gap: 20px; height: 64px; }
       .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; text-decoration: none; }
-      .brand .mark { width: 32px; height: 32px; display: grid; place-items: center; background: var(--accent); color: var(--accent-on); border-radius: 9px; }
-      .brand .mark svg { width: 19px; height: 19px; }
+      .brand .mark { width: 32px; height: 32px; object-fit: contain; flex: none; }
       .nav-links { display: flex; gap: 26px; font-size: 15px; font-weight: 500; }
       .nav-links a { text-decoration: none; color: var(--muted); }
       .nav-links a:hover { color: var(--ink); }
@@ -369,9 +341,7 @@
     <header class="nav">
       <div class="wrap">
         <a class="brand" href="#top" aria-label="PrintNinja">
-          <span class="mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V4h10v5M7 17H5v-7h14v7h-2M7 14h10v6H7z"/></svg>
-          </span>
+          <img class="mark" src="/app-icon.svg" alt="" aria-hidden="true" />
           PrintNinja
         </a>
         <nav class="nav-links" aria-label="Primary">
