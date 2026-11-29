@@ -16,9 +16,9 @@ coverage/
 !**/.env.sample
 
 # Not read by the server build (keeps the context small).
+# docs/ IS read: VitePress generates server/public/docs in the image build.
 src-tauri/
 src/
-docs/
 public/
 scripts/
 *.db

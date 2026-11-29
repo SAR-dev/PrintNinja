@@ -3,18 +3,18 @@
 // site. The artwork stays identical; only the fill colours are desaturated
 // so the landing page, demo, docs and favicon are strictly grey-scale.
 //
-//   node scripts/make-mono-icon.mjs
+//   node scripts/make-mono-icon.mjs   (from server/)
 //
-// Run from the repository root. The output is written into server/public/
-// so both the local Fastify server and Vercel's static output serve it.
+// The source SVG is copied into server/public/ next to the pages that use
+// it, so this works in local dev, on Vercel and inside the Docker image.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const source = join(root, "public", "app-icon.svg");
-const target = join(root, "server", "public", "app-icon-mono.svg");
+const publicDir = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
+const source = join(publicDir, "app-icon.svg");
+const target = join(publicDir, "app-icon-mono.svg");
 
 function grey(hex) {
   let r;
