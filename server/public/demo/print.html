@@ -9,40 +9,46 @@
     <style>
       :root {
         color-scheme: light dark;
-        --bg: #fafaf9;
-        --bg-alt: #f3f2f0;
-        --surface: #ffffff;
-        --ink: #16161a;
-        --muted: #5a5f6b;
-        --line: #e7e5e4;
-        --accent: #d92d2d;
-        --accent-hover: #bf2323;
-        --accent-on: #ffffff;
-        --accent-soft: #fdeded;
-        --accent-text: #b91c1c;
-        --ok: #15803d;
-        --ok-soft: #e8f5ec;
-        --dark: #111318;
+        --bg: #F7FAFC;
+        --bg-alt: #EEF5F9;
+        --surface: #FFFFFF;
+        --ink: #16232E;
+        --muted: #566873;
+        --line: #DCE7ED;
+        --accent: #2980B9;
+        --accent-hover: #3498DB;
+        --accent-on: #FFFFFF;
+        --accent-soft: #E7F3FA;
+        --accent-text: #22688F;
+        --ok: #2E7D62;
+        --ok-soft: #E4F2EC;
+        --dark: #0D151C;
+        --dark-ink: #EEF5F8;
+        --dark-muted: #9DB2BF;
+        --dark-line: #24343E;
         --radius: 14px;
-        --shadow-sm: 0 1px 2px rgba(22, 22, 26, 0.05);
-        --shadow-md: 0 10px 30px -12px rgba(22, 22, 26, 0.18);
+        --shadow-sm: 0 1px 2px rgba(22, 35, 46, 0.06);
+        --shadow-md: 0 10px 30px -12px rgba(22, 35, 46, 0.20);
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #0e1014;
-          --bg-alt: #13161c;
-          --surface: #171a21;
-          --ink: #f5f5f6;
-          --muted: #a1a8b5;
-          --line: #2a2f39;
-          --accent: #ef4444;
-          --accent-hover: #f26161;
-          --accent-on: #1a0a0a;
-          --accent-soft: #2a1416;
-          --accent-text: #ff8f8f;
-          --ok: #4ade80;
-          --ok-soft: #12261a;
-          --dark: #090b0f;
+          --bg: #0D151C;
+          --bg-alt: #121D26;
+          --surface: #16232D;
+          --ink: #EEF5F8;
+          --muted: #A3B5C0;
+          --line: #2A3B47;
+          --accent: #5DADE2;
+          --accent-hover: #7FC6EE;
+          --accent-on: #0D151C;
+          --accent-soft: #17303F;
+          --accent-text: #8CCDF0;
+          --ok: #85C1AE;
+          --ok-soft: #173029;
+          --dark: #0A1116;
+          --dark-ink: #EEF5F8;
+          --dark-muted: #9DB2BF;
+          --dark-line: #24343E;
           --shadow-sm: none;
           --shadow-md: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
         }
@@ -98,7 +104,7 @@
       .status.idle { color: var(--muted); }
       .status.ok { color: var(--ok); }
       .status.bad { color: var(--accent-text); }
-      .status.warn { color: #b45309; }
+      .status.warn { color: #7A5F05; background: #F7DC6F; padding: 2px 9px; border-radius: 999px; }
       .result { font-size: 15px; }
       .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
       .muted { color: var(--muted); }

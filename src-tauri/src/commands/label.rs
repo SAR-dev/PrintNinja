@@ -19,9 +19,9 @@ use crate::data::fetcher::{DataFetcher, FetchOptions};
 use crate::db::DbState;
 use crate::error::{AppError, AppResult};
 use crate::label_pipeline::{
-    default_model_for_language, embedded_profile_set, prepare_units, print_units, profile_infos,
-    report_of, resolve_profile_for_printer, validate_profile_pick, AppTransportFactory, JobReport,
-    PrepareReport, ProfileChoice, ProfileInfo,
+    default_model_for_language, embedded_profile_set, prepare_units, prepare_units_with_options,
+    print_units, profile_infos, report_of, resolve_profile_for_printer, validate_profile_pick,
+    AppTransportFactory, JobReport, LabelPrintOptions, PrepareReport, ProfileChoice, ProfileInfo,
 };
 use crate::queue::PrintQueue;
 use pn_profiles::Profile;
@@ -83,17 +83,24 @@ pub fn label_save_template(
 }
 
 /// What one encoded symbol looks like on the designer's canvas: a row
-/// of modules (1 dark, 0 light — a QR matrix is `side × side`, read
-/// row-major) plus the quiet zone the symbol needs around it.
+/// of modules (1 dark, 0 light — read row-major) plus the quiet zone
+/// the symbol needs around it. 2-D symbols carry `side` (columns) and
+/// `rows`; PDF417 is rectangular, so the two differ.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SymbolEncoding {
     /// Quiet-zone modules on every side, at the symbol's own scale.
     pub quiet: usize,
     pub modules: Vec<u8>,
-    /// The QR matrix's side in modules; absent for linear barcodes.
+    /// The matrix's column count; absent for linear barcodes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side: Option<usize>,
+    /// The matrix's row count; absent for linear barcodes and square
+    /// symbols (where it equals `side`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rows: Option<usize>,
+    /// Module height / width (4 for PDF417, 1 for square symbols).
+    pub aspect: f64,
 }
 
 /// Encode a barcode or QR value the way the renderer will draw it, so
@@ -110,6 +117,22 @@ pub fn label_encode_symbol(kind: String, value: String) -> Option<SymbolEncoding
             quiet: QR_QUIET_MODULES,
             modules: m.modules,
             side: Some(m.side),
+            rows: Some(m.side),
+            aspect: 1.0,
+        });
+    }
+    if ["datamatrix", "pdf417", "aztec"].contains(&kind.as_str()) {
+        let parsed = match kind.as_str() {
+            "datamatrix" => BarcodeKind::DataMatrix,
+            "pdf417" => BarcodeKind::Pdf417,
+            _ => BarcodeKind::Aztec,
+        };
+        return pn_render::matrix_encoding(&parsed, value).map(|m| SymbolEncoding {
+            quiet: pn_render::MATRIX_QUIET_MODULES,
+            modules: m.modules,
+            side: Some(m.cols),
+            rows: Some(m.rows),
+            aspect: m.aspect,
         });
     }
     let kind = match kind.as_str() {
@@ -120,12 +143,16 @@ pub fn label_encode_symbol(kind: String, value: String) -> Option<SymbolEncoding
         "upca" => BarcodeKind::Upca,
         "itf" => BarcodeKind::Itf,
         "codabar" => BarcodeKind::Codabar,
+        "upce" => BarcodeKind::Upce,
+        "itf14" => BarcodeKind::Itf14,
         _ => BarcodeKind::Code128,
     };
     barcode_modules(&kind, value).map(|modules| SymbolEncoding {
         quiet: QUIET_MODULES,
         modules,
         side: None,
+        rows: None,
+        aspect: 1.0,
     })
 }
 
@@ -206,6 +233,24 @@ pub struct LabelJobRequest {
     /// Inline records (a deep link's `data`), as JSON.
     #[serde(default)]
     pub data: Option<serde_json::Value>,
+    /// Sheet rotation and extra margins. Any non-default value forces the
+    /// raster path, where they can be applied exactly.
+    #[serde(default)]
+    pub orientation: Option<String>,
+    #[serde(default)]
+    pub margin_top: Option<f32>,
+    #[serde(default)]
+    pub margin_right: Option<f32>,
+    #[serde(default)]
+    pub margin_bottom: Option<f32>,
+    #[serde(default)]
+    pub margin_left: Option<f32>,
+    /// Accepted for parity with the document track (no effect on a
+    /// label whose design page is the stock).
+    #[serde(default)]
+    pub fit_mode: Option<String>,
+    #[serde(default)]
+    pub grayscale: Option<bool>,
 }
 
 /// Give a scene template the uploaded fonts its text names. The bytes
@@ -451,6 +496,7 @@ pub(crate) struct LabelJobRun {
     pub source: &'static str,
     pub is_test: bool,
     pub requested_by_device_id: Option<String>,
+    pub options: LabelPrintOptions,
 }
 
 /// A finished scene job: its row, the honest report, the terminal status
@@ -497,12 +543,15 @@ pub(crate) async fn run_label_job(
     let profile = scene_job.profile;
     let units = match tokio::task::spawn_blocking({
         let prepare_profile = profile.clone();
+        let options = run.options.clone();
         move || {
-            prepare_units(
+            prepare_units_with_options(
                 &scene_job.template,
                 &prepare_profile,
                 &scene_job.records,
                 copies,
+                None,
+                &options,
             )
         }
     })
@@ -658,6 +707,15 @@ pub async fn label_print(
         source: "ui",
         is_test,
         requested_by_device_id: None,
+        options: LabelPrintOptions {
+            orientation: req.orientation,
+            fit_mode: req.fit_mode,
+            grayscale: req.grayscale,
+            margin_top: req.margin_top,
+            margin_right: req.margin_right,
+            margin_bottom: req.margin_bottom,
+            margin_left: req.margin_left,
+        },
     };
     let outcome = run_label_job(&db, &queue, None, &run).await?;
     Ok(LabelPrintResponse {
@@ -745,6 +803,13 @@ mod tests {
             data_url: None,
             http_method: None,
             data: None,
+            orientation: None,
+            margin_top: None,
+            margin_right: None,
+            margin_bottom: None,
+            margin_left: None,
+            fit_mode: None,
+            grayscale: None,
         }
     }
 

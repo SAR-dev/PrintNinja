@@ -32,6 +32,7 @@ export function AdvancedOptions({
   previewPaperW,
   previewPaperH,
   handleSpikeTest,
+  labelOnly = false,
 }: {
   store: PrintState;
   field: string;
@@ -44,6 +45,7 @@ export function AdvancedOptions({
   previewPaperW: number;
   previewPaperH: number;
   handleSpikeTest: () => void;
+  labelOnly?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -94,27 +96,31 @@ export function AdvancedOptions({
           </Select>
         </div>
       </div>
-      <PaperSizeFields
-        ids={{
-          select: "print-paper",
-          width: "paper-w",
-          height: "paper-h",
-        }}
-        layout="grid"
-        paperPreset={paperPreset}
-        seedW={effPaperW}
-        seedH={effPaperH}
-        designW={designW}
-        designH={designH}
-      />
-      <p className="-mt-2 text-xs text-muted-foreground">
-        {t("print.paper_note", {
-          dw: designW,
-          dh: designH,
-          pw: previewPaperW,
-          ph: previewPaperH,
-        })}
-      </p>
+      {!labelOnly && (
+        <>
+          <PaperSizeFields
+            ids={{
+              select: "print-paper",
+              width: "paper-w",
+              height: "paper-h",
+            }}
+            layout="grid"
+            paperPreset={paperPreset}
+            seedW={effPaperW}
+            seedH={effPaperH}
+            designW={designW}
+            designH={designH}
+          />
+          <p className="-mt-2 text-xs text-muted-foreground">
+            {t("print.paper_note", {
+              dw: designW,
+              dh: designH,
+              pw: previewPaperW,
+              ph: previewPaperH,
+            })}
+          </p>
+        </>
+      )}
       <fieldset className="space-y-1.5">
         <legend className="text-sm font-medium leading-none">
           {t("print.margins")} (mm)
@@ -187,21 +193,25 @@ export function AdvancedOptions({
             </SelectContent>
           </Select>
         </div>
-        <div className={field}>
-          <Label htmlFor="pages">{t("print.pages")}</Label>
-          <Input
-            id="pages"
-            type="number"
-            min="1"
-            max="500"
-            value={store.records}
-            onChange={(e) => store.setRecords(Number(e.target.value))}
-          />
-        </div>
+        {!labelOnly && (
+          <div className={field}>
+            <Label htmlFor="pages">{t("print.pages")}</Label>
+            <Input
+              id="pages"
+              type="number"
+              min="1"
+              max="500"
+              value={store.records}
+              onChange={(e) => store.setRecords(Number(e.target.value))}
+            />
+          </div>
+        )}
       </div>
-      <p className="-mt-2 text-xs text-muted-foreground">
-        {t("print.pages_hint")}
-      </p>
+      {!labelOnly && (
+        <p className="-mt-2 text-xs text-muted-foreground">
+          {t("print.pages_hint")}
+        </p>
+      )}
       <div className="border-t pt-3">
         <p className="mb-2 text-xs text-muted-foreground">
           {t("print.test_hint")}

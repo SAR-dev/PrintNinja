@@ -56,3 +56,13 @@ ab_glyph = "0.2"
 barcoders = { version = "2", default-features = false }
 flate2 = "1"
 qrcode = { version = "0.14", default-features = false }
+
+# Release binaries ship stripped and LTO'd. The Android APK stores its
+# native library uncompressed (extractNativeLibs=false), so symbol tables
+# would otherwise add ~10 MB to every download; the same settings shrink
+# the Windows/Linux bundles too. Thin LTO keeps link times reasonable
+# while recovering cross-crate size wins.
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

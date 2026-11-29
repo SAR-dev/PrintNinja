@@ -13,6 +13,7 @@ use barcoders::sym::{
 };
 use pn_scene::{Align, BarcodeKind, TextStyle};
 use qrcode::{Color, EcLevel, QrCode};
+use rxing::{BarcodeFormat, MultiFormatWriter, Writer};
 
 use crate::draw::Renderer;
 use crate::geometry::dots_for_mm;
@@ -21,6 +22,140 @@ use crate::geometry::dots_for_mm;
 pub const QUIET_MODULES: usize = 10;
 /// Quiet zone around a QR code, in modules (the spec asks for 4).
 pub const QR_QUIET_MODULES: usize = 4;
+/// Quiet zone around a 2-D symbol, in modules.
+pub const MATRIX_QUIET_MODULES: usize = 4;
+
+/// A module matrix from the `rxing` writer, cropped to the symbol and
+/// downsampled to one dot per module. PDF417 is rectangular, so the two
+/// dimensions are kept separately.
+struct Matrix {
+    cols: usize,
+    rows: usize,
+    /// Module height divided by module width. PDF417's writer scales
+    /// modules 1:4; the square symbologies use 1.
+    aspect: f64,
+    modules: Vec<u8>,
+}
+
+fn gcd(a: usize, b: usize) -> usize {
+    if b == 0 {
+        a
+    } else {
+        gcd(b, a % b)
+    }
+}
+
+/// Encode a symbology `rxing` supplies: Data Matrix, PDF417, Aztec,
+/// UPC-E and ITF-14. Linear formats return a one-row matrix.
+fn encode_matrix(kind: &BarcodeKind, value: &str) -> Option<Matrix> {
+    let format = match kind {
+        BarcodeKind::DataMatrix => BarcodeFormat::DATA_MATRIX,
+        BarcodeKind::Pdf417 => BarcodeFormat::PDF_417,
+        BarcodeKind::Aztec => BarcodeFormat::AZTEC,
+        BarcodeKind::Upce => BarcodeFormat::UPC_E,
+        BarcodeKind::Itf14 => return None, // handled by `barcoders` below
+        _ => return None,
+    };
+    let m = MultiFormatWriter.encode(value, &format, 400, 200).ok()?;
+    let [x0, y0, bw, bh] = m.getEnclosingRectangle()?;
+    let (x0, y0, bw, bh) = (x0 as usize, y0 as usize, bw as usize, bh as usize);
+    // Horizontal and vertical runs scale differently for PDF417 (1:4),
+    // so they must be measured separately. A single GCD would report
+    // four times as many rows as the symbol actually has.
+    let mut scale_x = 0usize;
+    for y in y0..y0 + bh {
+        let mut x = x0;
+        while x < x0 + bw {
+            let dark = m.get(x as u32, y as u32);
+            let mut end = x;
+            while end < x0 + bw && m.get(end as u32, y as u32) == dark {
+                end += 1;
+            }
+            scale_x = gcd(scale_x, end - x);
+            x = end;
+        }
+    }
+    let mut scale_y = 0usize;
+    for x in x0..x0 + bw {
+        let mut y = y0;
+        while y < y0 + bh {
+            let dark = m.get(x as u32, y as u32);
+            let mut end = y;
+            while end < y0 + bh && m.get(x as u32, end as u32) == dark {
+                end += 1;
+            }
+            scale_y = gcd(scale_y, end - y);
+            y = end;
+        }
+    }
+    if scale_x == 0 || scale_y == 0 {
+        return None;
+    }
+    let cols = bw / scale_x;
+    let rows = bh / scale_y;
+    let aspect = scale_y as f64 / scale_x as f64;
+    let mut modules = Vec::with_capacity(cols * rows);
+    for y in 0..rows {
+        for x in 0..cols {
+            modules.push(m.get((x0 + x * scale_x) as u32, (y0 + y * scale_y) as u32) as u8);
+        }
+    }
+    Some(Matrix {
+        cols,
+        rows,
+        aspect,
+        modules,
+    })
+}
+
+/// A GTIN-14 number with a valid check digit, for ITF-14.
+fn itf14_digits(value: &str) -> Option<String> {
+    if value.len() != 13 && value.len() != 14 {
+        return None;
+    }
+    if !value.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let body = &value[..13];
+    let sum: u32 = body
+        .bytes()
+        .rev()
+        .enumerate()
+        .map(|(i, b)| {
+            let digit = (b - b'0') as u32;
+            if i % 2 == 0 {
+                digit * 3
+            } else {
+                digit
+            }
+        })
+        .sum();
+    let check = (10 - sum % 10) % 10;
+    if value.len() == 14 && value.as_bytes()[13] != b'0' + check as u8 {
+        return None;
+    }
+    Some(format!("{body}{check}"))
+}
+
+/// A 2-D symbol's module grid, for the editor's symbol probe. `rows`
+/// differs from `cols` for PDF417, which is rectangular.
+pub struct MatrixEncoding {
+    pub cols: usize,
+    pub rows: usize,
+    /// Module height / width; 4 for PDF417, 1 for square symbols.
+    pub aspect: f64,
+    pub modules: Vec<u8>,
+}
+
+/// The module matrix of a 2-D symbology, for the editor's symbol probe.
+pub fn matrix_encoding(kind: &BarcodeKind, value: &str) -> Option<MatrixEncoding> {
+    encode_matrix(kind, value).map(|m| MatrixEncoding {
+        cols: m.cols,
+        rows: m.rows,
+        aspect: m.aspect,
+        modules: m.modules,
+    })
+}
 
 impl Renderer {
     /// A 1-D barcode in a box at `(x_mm, y_mm)` of `w_mm` × `h_mm`.
@@ -41,6 +176,13 @@ impl Renderer {
     ) {
         let value = value.trim();
         if value.is_empty() {
+            return;
+        }
+        if matches!(
+            kind,
+            BarcodeKind::DataMatrix | BarcodeKind::Pdf417 | BarcodeKind::Aztec
+        ) {
+            self.draw_matrix_barcode(x_mm, y_mm, w_mm, h_mm, kind, value);
             return;
         }
         let Some(modules) = barcode_modules(kind, value) else {
@@ -87,8 +229,65 @@ impl Renderer {
                 bold: false,
                 italic: false,
                 align: Align::Center,
+                ..Default::default()
             };
             self.draw_text(x_mm, y_mm + bar_h_mm, w_mm, text_mm, value, &style);
+        }
+    }
+
+    /// A Data Matrix / PDF417 / Aztec symbol inside the box at
+    /// `(x_mm, y_mm)` of `w_mm` × `h_mm`. Modules stay square and the
+    /// symbol is centred in the box, so a rectangular PDF417 neither
+    /// overflows its element nor gets stretched.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_matrix_barcode(
+        &mut self,
+        x_mm: f32,
+        y_mm: f32,
+        w_mm: f32,
+        h_mm: f32,
+        kind: &BarcodeKind,
+        value: &str,
+    ) {
+        let value = value.trim();
+        if value.is_empty() {
+            return;
+        }
+        let Some(matrix) = encode_matrix(kind, value) else {
+            return;
+        };
+        let box_w = dots_for_mm(w_mm, self.dpi) as i64;
+        let box_h = dots_for_mm(h_mm, self.dpi) as i64;
+        if box_w <= 0 || box_h <= 0 || matrix.cols == 0 || matrix.rows == 0 {
+            return;
+        }
+        let cols = (matrix.cols + 2 * MATRIX_QUIET_MODULES) as f64;
+        let rows = (matrix.rows + 2 * MATRIX_QUIET_MODULES) as f64;
+        let aspect = matrix.aspect.max(0.1);
+        // Choose the module width that fits both axes; PDF417 modules are
+        // four times taller than wide, so its height needs more room.
+        let cell_w = (box_w as f64 / cols).min(box_h as f64 / (rows * aspect));
+        if cell_w <= 0.0 {
+            return;
+        }
+        let cell_h = cell_w * aspect;
+        let symbol_w = cell_w * matrix.cols as f64;
+        let symbol_h = cell_h * matrix.rows as f64;
+        let left = (box_w as f64 - symbol_w) / 2.0;
+        let top = (box_h as f64 - symbol_h) / 2.0;
+        let x0 = crate::geometry::signed_dots(x_mm, self.dpi);
+        let y0 = crate::geometry::signed_dots(y_mm, self.dpi);
+        for (i, &on) in matrix.modules.iter().enumerate() {
+            if on == 0 {
+                continue;
+            }
+            let col = i % matrix.cols;
+            let row = i / matrix.cols;
+            let px = x0 + (left + (col + MATRIX_QUIET_MODULES) as f64 * cell_w).round() as i64;
+            let py = y0 + (top + (row + MATRIX_QUIET_MODULES) as f64 * cell_h).round() as i64;
+            let px1 = x0 + (left + (col + MATRIX_QUIET_MODULES + 1) as f64 * cell_w).round() as i64;
+            let py1 = y0 + (top + (row + MATRIX_QUIET_MODULES + 1) as f64 * cell_h).round() as i64;
+            self.fill(px, py, px1, py1);
         }
     }
 
@@ -212,6 +411,15 @@ pub fn barcode_modules(kind: &BarcodeKind, value: &str) -> Option<Vec<u8>> {
             TF::interleaved(value).ok().map(|b| b.encode())
         }
         BarcodeKind::Codabar => Codabar::new(value.to_uppercase()).ok().map(|b| b.encode()),
+        BarcodeKind::Upce => {
+            let matrix = encode_matrix(kind, value)?;
+            Some(matrix.modules[..matrix.cols].to_vec())
+        }
+        BarcodeKind::Itf14 => TF::interleaved(itf14_digits(value)?)
+            .ok()
+            .map(|b| b.encode()),
+        // 2-D kinds are drawn by `draw_matrix_barcode`, not as a 1-D run.
+        BarcodeKind::DataMatrix | BarcodeKind::Pdf417 | BarcodeKind::Aztec => None,
         _ => None,
     }
 }
@@ -236,6 +444,11 @@ mod tests {
             "upca" => BarcodeKind::Upca,
             "itf" => BarcodeKind::Itf,
             "codabar" => BarcodeKind::Codabar,
+            "upce" => BarcodeKind::Upce,
+            "itf14" => BarcodeKind::Itf14,
+            "datamatrix" => BarcodeKind::DataMatrix,
+            "pdf417" => BarcodeKind::Pdf417,
+            "aztec" => BarcodeKind::Aztec,
             other => panic!("no such kind: {other}"),
         }
     }
@@ -261,19 +474,26 @@ mod tests {
     }
 
     /// Decode a rendered page with a multi-format reader: the round-trip
-    /// proof that what the renderer draws is a scannable symbol.
+    /// proof that what the renderer draws is a scannable symbol. The
+    /// detector's binarizer has scale-dependent blind spots (PDF417 at
+    /// 8×, 1-D codes at 1×), so try a few rasterisations before giving up.
     fn decode(p: &Bitmap) -> String {
-        let pixels = page_pixels(p, 8);
-        let w = (p.width() * 8) as usize;
-        let h = (p.height() * 8) as usize;
-        let source = RGBLuminanceSource::new_with_width_height_pixels(w, h, &pixels)
-            .unwrap_or_else(|e| panic!("rasterize the page: {e}"));
-        let mut bitmap = BinaryBitmap::new(GlobalHistogramBinarizer::new(source));
-        MultiFormatReader::default()
-            .decode(&mut bitmap)
-            .unwrap_or_else(|e| panic!("decode the page: {e}"))
-            .getText()
-            .to_string()
+        let mut last = String::new();
+        for k in [8u32, 4, 2, 1] {
+            let pixels = page_pixels(p, k);
+            let w = (p.width() * k) as usize;
+            let h = (p.height() * k) as usize;
+            let source = match RGBLuminanceSource::new_with_width_height_pixels(w, h, &pixels) {
+                Ok(s) => s,
+                Err(e) => panic!("rasterize the page: {e}"),
+            };
+            let mut bitmap = BinaryBitmap::new(GlobalHistogramBinarizer::new(source));
+            match MultiFormatReader::default().decode(&mut bitmap) {
+                Ok(r) => return r.getText().to_string(),
+                Err(e) => last = e.to_string(),
+            }
+        }
+        panic!("decode the page: {last}")
     }
 
     /// The expected scanner payload for a rendered barcode box.
@@ -294,9 +514,14 @@ mod tests {
             ("ean13", "5901234123457"),
             ("upca", "036000291452"),
             ("itf", "1234567890"),
+            ("upce", "0123456"),
+            ("itf14", "10012345000017"),
         ] {
             let page = render_barcode(kind, value, false);
-            assert_eq!(decode(&page), value, "{kind} ({value})");
+            // A UPC-E symbol carries a computed check digit; scanners
+            // report the 8-digit form even when the author typed seven.
+            let expected = if kind == "upce" { "01234565" } else { value };
+            assert_eq!(decode(&page), expected, "{kind} ({value})");
         }
     }
 
@@ -363,6 +588,55 @@ mod tests {
         assert!(!inks("ean8", "96385075")); // check digit off by one
         assert!(inks("codabar", "A1234B"));
         assert!(!inks("codabar", "E1234A")); // invalid start character
+    }
+
+    /// The 2-D symbologies decode back to their value from the dots the
+    /// renderer stamps — including rectangular PDF417, whose module grid
+    /// is not square.
+
+    #[test]
+    fn pdf417_keeps_its_wide_and_short_module_grid() {
+        let m = encode_matrix(&BarcodeKind::Pdf417, "HELLO").unwrap();
+        assert_eq!(m.cols, 103);
+        assert_eq!(m.rows, 6);
+        assert_eq!(m.aspect, 4.0);
+        assert_eq!(m.modules.len(), 103 * 6);
+    }
+
+    #[test]
+    fn two_d_symbols_round_trip_through_a_scanner() {
+        for (kind, value) in [
+            (BarcodeKind::DataMatrix, "HELLO"),
+            (BarcodeKind::Pdf417, "HELLO"),
+            (BarcodeKind::Aztec, "HELLO"),
+        ] {
+            let mut r = Renderer::new(203, dots_for_mm(44.0, 203), dots_for_mm(24.0, 203));
+            r.draw_barcode(2.0, 2.0, 40.0, 20.0, &kind, value, false);
+            assert_eq!(decode(&r.into_page()), value, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn itf14_check_digit_is_enforced() {
+        assert_eq!(
+            itf14_digits("10012345000017").as_deref(),
+            Some("10012345000017")
+        );
+        assert_eq!(itf14_digits("10012345000011"), None);
+    }
+
+    #[test]
+    fn upce_itf14_and_2d_symbols_render() {
+        let inks = |kind, value| {
+            let p = render_barcode(kind, value, false);
+            p.to_bytes().iter().any(|&b| b != 0)
+        };
+        assert!(inks("upce", "0123456"));
+        assert!(inks("itf14", "10012345000017"));
+        assert!(!inks("itf14", "10012345000011")); // bad check digit
+        for kind in ["datamatrix", "pdf417", "aztec"] {
+            assert!(inks(kind, "HELLO"), "{kind} produced no dots");
+        }
     }
 
     /// The module-count helpers agree with the renderer's rules: a

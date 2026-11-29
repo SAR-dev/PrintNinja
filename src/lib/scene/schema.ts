@@ -52,6 +52,12 @@ export interface TextStyle {
   bold?: boolean;
   italic?: boolean;
   align?: Align;
+  /** Line height as a multiple of the font size. */
+  line_height?: number;
+  /** Extra space between glyphs, in millimetres. */
+  letter_spacing_mm?: number;
+  /** Where lines sit inside the box. */
+  vertical_align?: "top" | "middle" | "bottom";
 }
 
 /** A 1-D barcode kind. */
@@ -63,7 +69,12 @@ export type BarcodeKind =
   | "ean8"
   | "upca"
   | "itf"
-  | "codabar";
+  | "codabar"
+  | "upce"
+  | "itf14"
+  | "datamatrix"
+  | "pdf417"
+  | "aztec";
 
 /**
  * One element of a scene. Top-level elements are placed absolutely on
@@ -130,6 +141,8 @@ export type Element =
       size: Size;
       /** The outline's thickness in mm; 0 = no border. */
       border_mm: number;
+      /** Space between the border and children, in mm. Defaults to 0. */
+      padding_mm?: number;
       /** Relative to the frame's top-left, like group items. */
       children: Element[];
       /** The frame's children take this page. */
@@ -231,13 +244,34 @@ export function fontFamilies(elements: Element[]): string[] {
   return out;
 }
 
-/** The data bindings `{{name}}` in a string, in order of first use. */
+const BINDING_HELPERS = new Set([
+  "currency",
+  "date",
+  "upper",
+  "lower",
+  "number",
+  "padLeft",
+  "barcode",
+  "qrcode",
+]);
+
+/** The data fields a string binds, in order of first use. Helper names
+ * are not fields: `{{upper name}}` binds `name`, not `upper`. */
 export function bindingNames(s: string): string[] {
   const names: string[] = [];
-  const re = /\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g;
+  const re = /\{\{([#/]?)\s*([A-Za-z_][\w.]*)((?:\s+[^}]*)?)\}\}/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(s)) !== null) {
-    if (!names.includes(m[1])) names.push(m[1]);
+    if (m[1] === "/") continue;
+    let name = m[2];
+    if (!m[1] && BINDING_HELPERS.has(name)) {
+      name =
+        m[3]
+          .trim()
+          .split(/\s+/)
+          .find((arg) => /^[A-Za-z_][\w.]*$/.test(arg)) ?? "";
+    }
+    if (name && !names.includes(name)) names.push(name);
   }
   return names;
 }

@@ -161,6 +161,11 @@ fn barcode_machine_name(kind: &BarcodeKind) -> &'static str {
         BarcodeKind::Upca => "UPCA",
         BarcodeKind::Itf => "ITF",
         BarcodeKind::Codabar => "CODABAR",
+        BarcodeKind::Upce => "UPCE",
+        BarcodeKind::Itf14 => "ITF14",
+        BarcodeKind::DataMatrix => "DATAMATRIX",
+        BarcodeKind::Pdf417 => "PDF417",
+        BarcodeKind::Aztec => "AZTEC",
     }
 }
 
@@ -255,6 +260,18 @@ fn check_element(p: &Placed, ctx: &NativeCtx) -> Result<(), String> {
             ..
         } => {
             let machine = barcode_machine_name(kind);
+            if matches!(
+                kind,
+                BarcodeKind::Upce
+                    | BarcodeKind::Itf14
+                    | BarcodeKind::DataMatrix
+                    | BarcodeKind::Pdf417
+                    | BarcodeKind::Aztec
+            ) {
+                return Err(format!(
+                    "the barcode {pos}: {machine} prints as raster — no native command is available"
+                ));
+            }
             if !has_native_barcode(ctx.profile, machine) {
                 return Err(format!(
                     "the barcode {pos}: this profile does not list {machine} among its native barcodes"
@@ -479,6 +496,8 @@ mod tests {
                     bold: true,
                     italic: false,
                     align: pn_scene::Align::Center,
+
+                    ..Default::default()
                 },
             );
             r.draw_line(3.0, 12.0, 52.0, 0.3, false);
@@ -494,6 +513,8 @@ mod tests {
                     bold: false,
                     italic: false,
                     align: pn_scene::Align::Right,
+
+                    ..Default::default()
                 },
             );
         });
@@ -529,6 +550,8 @@ mod tests {
                     bold: false,
                     italic: false,
                     align: pn_scene::Align::Left,
+
+                    ..Default::default()
                 },
             );
         });
@@ -556,6 +579,8 @@ mod tests {
                     bold: true,
                     italic: false,
                     align: pn_scene::Align::Center,
+
+                    ..Default::default()
                 },
             );
             r.draw_rect(3.0, 3.0, 52.0, 34.0, 0.5, false);
@@ -617,6 +642,8 @@ mod tests {
                 bold,
                 italic: false,
                 align: Align::Left,
+
+                ..Default::default()
             },
             page: Placement::Every,
         }
