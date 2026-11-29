@@ -51,12 +51,27 @@ Only use the headings you actually have entries for.
 
 - **Custom fonts on labels.** Pick any font you uploaded in Settings → General for a label's text, and it prints and previews in that font. Use TrueType or OpenType files.
 - **More barcodes on labels.** EAN-8 and Codabar join Code 128/39/93, EAN-13, UPC-A, ITF and QR in the label designer.
+- **Five more symbologies.** UPC-E, ITF-14, Data Matrix, PDF417 and Aztec are now available too; the two-dimensional codes keep their proper shape in the preview and on paper.
 - **Label text wraps.** Long text folds into the next line inside its box instead of being cut off; the preview shows what the printer will draw.
 - **Take your labels with you.** Export a label to a file and import it on another computer, complete with its sample data and notes.
+- **Label print options.** Choose orientation, margins and black-and-white for a label, alongside the fit setting you already had.
+- **Smarter label data.** Use nested fields such as `{{customer.name}}`, helpers like `currency`, `date` and `padLeft`, and repeat a block for every row with `{{#each}}`.
+- **Finer text control.** Set line height, letter spacing and vertical position for label text; frames keep their contents inside padded borders.
+- **Share your labels.** Publish a label for other people, save theirs, restore an earlier version, and keep everything in sync between your PCs.
+- **A documentation site.** Browse the guides in English or 日本語 at `/docs/`, with a searchable sidebar and the same language switcher as the landing page.
+- **API demo connection check.** The demo now tells you whether it can reach your print server and disables the form when it can't.
+
+### Changed
+
+- **A simpler, monochrome site.** The landing page, API demo and documentation use black, white and greys instead of colour — with the familiar app icon back in the header.
+- **Smaller downloads.** Release builds are stripped and optimised. The Android installer dropped from about 48 MB to 32 MB.
 
 ### Fixed
 
-- **Uploaded fonts now show up when you print documents on this PC.** Before, they only appeared when another PC did the printing. Previews show them too.
+- **Uploaded fonts on this PC.** Fonts you uploaded now appear in document prints from this PC, not only when another PC does the printing. Previews show them too.
+- **PDF417 looks right.** Rectangular codes no longer get squashed; the preview and the printed symbol keep the same proportions.
+- **The current guide is easier to spot.** The docs sidebar now marks the page you are reading.
+- **No surprise theme switch.** The public pages stay light even when your device is set to dark mode.
 
 ## [2026.1127.2] - 2026-11-27
 
