@@ -121,7 +121,7 @@
       }
     </style>
   </head>
-  <body x-data="printDemo()" x-cloak>
+  <body x-data="printDemo()" x-init="checkConnection()" x-cloak>
     <nav class="nav">
       <div class="wrap">
         <a class="brand" href="/">
@@ -145,11 +145,12 @@
           <div class="row" style="margin-top:18px">
             <label>
               <span class="field-label">API server</span>
-              <input type="text" x-model="base" class="input mono" />
+              <input type="text" x-model="base" @input.debounce.600ms="checkConnection()" class="input mono" />
             </label>
-            <button class="btn btn-primary" @click="loadLists()" :disabled="busy">Load lists</button>
-            <span class="status" :class="apiOk === null ? 'status idle' : apiOk ? 'status ok' : 'status bad'"
-                  x-text="apiOk === null ? 'not checked' : apiOk ? 'reachable' : 'unreachable'"></span>
+            <button class="btn btn-primary" @click="loadLists()" :disabled="!apiOk || busy || checking">Load lists</button>
+            <span class="status" :class="checking ? 'status checking' : apiOk === null ? 'status idle' : apiOk ? 'status ok' : 'status bad'"
+                  x-text="checking ? 'checking…' : apiOk === null ? 'not checked' : apiOk ? 'reachable' : 'unreachable'"></span>
+            <button class="status-button" x-show="!checking && apiOk === false" @click="checkConnection()">Retry</button>
           </div>
         </section>
 
@@ -159,7 +160,7 @@
           <div class="demo-grid" style="margin-top:16px">
             <label>
               <span class="field-label">Printer</span>
-              <select x-model="printer" class="input">
+              <select x-model="printer" class="input" :disabled="!apiOk || busy">
                 <option value="" disabled x-text="printers.length ? 'Choose a printer' : 'No printers loaded'"></option>
                 <template x-for="p in printers" :key="p.id">
                   <option :value="p.name" x-text="`${p.name} (${p.type}, ${p.language})`"></option>
@@ -168,7 +169,7 @@
             </label>
             <label>
               <span class="field-label">Template</span>
-              <select x-model="template" class="input">
+              <select x-model="template" class="input" :disabled="!apiOk || busy">
                 <option value="" disabled x-text="templates.length ? 'Choose a template' : 'No templates loaded'"></option>
                 <template x-for="t in templates" :key="t.id">
                   <option :value="t.name" x-text="`${t.name} (${t.page_w_mm} × ${t.page_h_mm} mm)`"></option>
@@ -180,23 +181,23 @@
           <!-- Data source: a JSON body, or a URL the server fetches. -->
           <div style="margin-top:18px">
             <div class="seg-group">
-              <button class="seg" @click="source = 'json'" :class="source === 'json' ? 'seg active' : 'seg'">JSON</button>
-              <button class="seg" @click="source = 'url'" :class="source === 'url' ? 'seg active' : 'seg'">Data URL</button>
+              <button class="seg" @click="source = 'json'" :class="source === 'json' ? 'seg active' : 'seg'" :disabled="!apiOk || busy">JSON</button>
+              <button class="seg" @click="source = 'url'" :class="source === 'url' ? 'seg active' : 'seg'" :disabled="!apiOk || busy">Data URL</button>
             </div>
             <template x-if="source === 'json'">
-              <textarea x-model="dataJson" rows="8" spellcheck="false" class="input"></textarea>
+              <textarea x-model="dataJson" rows="8" spellcheck="false" class="input" :disabled="!apiOk || busy"></textarea>
             </template>
             <template x-if="source === 'url'">
-              <input type="url" x-model="dataUrl" placeholder="https://…" class="input mono" />
+              <input type="url" x-model="dataUrl" placeholder="https://…" class="input mono" :disabled="!apiOk || busy" />
             </template>
           </div>
 
           <div class="row" style="margin-top:18px">
             <label style="flex:0 0 110px">
               <span class="field-label">Copies</span>
-              <input type="number" min="1" max="99" x-model.number="copies" class="input" />
+              <input type="number" min="1" max="99" x-model.number="copies" class="input" :disabled="!apiOk || busy" />
             </label>
-            <button class="btn btn-primary" @click="print()" :disabled="!printer || !template || busy">Print</button>
+            <button class="btn btn-primary" @click="print()" :disabled="!apiOk || !printer || !template || busy">Print</button>
           </div>
         </section>
 
@@ -221,7 +222,7 @@
           <summary>Advanced</summary>
           <label>
             <span class="field-label">Device token</span>
-            <input type="text" x-model="token" placeholder="Leave empty when using this PC" class="input mono" />
+            <input type="text" x-model="token" placeholder="Leave empty when using this PC" class="input mono" :disabled="!apiOk || busy" />
           </label>
           <p class="muted small" style="margin:12px 0 0">
             Browsers on this PC are trusted (loopback) and need no token.
@@ -245,6 +246,8 @@
           token: "",
           busy: false,
           apiOk: null,               // null = not checked yet
+          checking: false,
+          checkSeq: 0,               // ignores replies from an older address
           printers: [],
           templates: [],
           printer: "",
@@ -283,6 +286,25 @@
           },
 
           // ── actions ──────────────────────────────────────────────
+          // Probe the address in the input. A short timeout keeps the UI
+          // responsive; replies from a superseded address are ignored.
+          async checkConnection() {
+            const seq = ++this.checkSeq;
+            this.checking = true;
+            this.apiOk = null;
+            try {
+              const res = await fetch(
+                this.base.replace(/\/$/, "") + "/v1/health",
+                { headers: this.headers(), signal: AbortSignal.timeout(4000) },
+              );
+              if (seq === this.checkSeq) this.apiOk = res.ok;
+            } catch (e) {
+              if (seq === this.checkSeq) this.apiOk = false;
+            } finally {
+              if (seq === this.checkSeq) this.checking = false;
+            }
+          },
+
           async loadLists() {
             this.busy = true;
             try {

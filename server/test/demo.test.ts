@@ -24,5 +24,10 @@ describe("GET /demo/print.html", () => {
     // The form actually targets the local API endpoints.
     expect(response.body).toContain("/v1/printers");
     expect(response.body).toContain("/v1/print");
+
+    // The form probes its API address and disables itself when offline.
+    expect(response.body).toContain("checkConnection()");
+    expect(response.body).toContain("/v1/health");
+    expect(response.body).toContain(':disabled="!apiOk');
   });
 });
