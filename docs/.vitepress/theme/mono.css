@@ -253,20 +253,28 @@ html {
   font-weight: 500;
 }
 
-.VPSidebarItem.level-1.is-active > .item > .indicator,
-.VPSidebarItem.level-2.is-active > .item > .indicator,
 .VPSidebarItem .indicator {
   background-color: transparent;
 }
 
-.VPSidebarItem.is-active > .item > .indicator {
+/* Specificity must match VitePress's own scoped `.level-N.is-active` rules,
+   otherwise the brand colour (or nothing) wins and the bar never shows. */
+.VPSidebarItem.is-active > .item > .indicator,
+.VPSidebarItem.level-1.is-active > .item > .indicator,
+.VPSidebarItem.level-2.is-active > .item > .indicator,
+.VPSidebarItem.level-3.is-active > .item > .indicator {
   background-color: #000000;
   width: 2px;
 }
 
+/* Guide line for each group. VitePress positions the active indicator at
+   left: -17px, i.e. exactly border (1px) + padding (16px), so the padding
+   is what puts the links clear of the line and the bar on top of it. The
+   scoped rules already do this for level 1+; level 0 needs it spelled out. */
 .VPSidebarItem .items {
   border-left: 1px solid var(--pn-gray-200);
   margin-left: 4px;
+  padding-left: 16px;
 }
 
 /* ------------------------------------------------------------- Doc aside */
