@@ -29,6 +29,9 @@ services:
       PORT: 3001
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DOCS_ENABLED: ${DOCS_ENABLED:-true}
+      # Set to false on all but one replica when running more than one
+      # container against the same database.
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
       # Reverse-proxy hops to trust for the client IP (0 = none).
       TRUST_PROXY: ${TRUST_PROXY:-0}
       # Sessions and sync retention.

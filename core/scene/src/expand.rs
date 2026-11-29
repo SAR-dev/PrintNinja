@@ -13,7 +13,7 @@
 //! every page so flowing content never collides with them.
 
 use crate::records::{Record, Records, Value};
-use crate::{At, Element, Placement, Template, TemplateError, TextStyle};
+use crate::{substitute, At, Element, Placement, Template, TemplateError, TextStyle};
 use serde::Serialize;
 use std::fmt;
 
@@ -448,7 +448,7 @@ fn item_els_height(el: &Element) -> f32 {
 
 /// An element, bindings resolved, at `at`.
 fn placed_at(el: &Element, at: At, record: &Record) -> Placed {
-    let sub = |s: &str| substitute_bindings(s, record);
+    let sub = |s: &str| substitute(s, record);
     let kind = match el {
         Element::Text {
             size,
@@ -509,38 +509,6 @@ fn placed_at(el: &Element, at: At, record: &Record) -> Placed {
         y_mm: at.y_mm,
         kind,
     }
-}
-
-/// Substitute `{{name}}` bindings in `s` from `record`; a missing
-/// field reads as an empty string, and anything that is not a valid
-/// binding stays in the text as-is.
-pub fn substitute_bindings(s: &str, record: &Record) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(open) = rest.find("{{") {
-        out.push_str(&rest[..open]);
-        let after = &rest[open + 2..];
-        let name: String = after
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect();
-        if !name.is_empty()
-            && name
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            && after.get(name.len()..name.len() + 2) == Some("}}")
-        {
-            out.push_str(record.get(&name).map_or("", Value::as_text));
-            rest = &after[name.len() + 2..];
-        } else {
-            // Not a binding: emit one brace and rescan from after it.
-            out.push('{');
-            rest = &rest[open + 1..];
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 #[cfg(test)]
@@ -767,9 +735,36 @@ mod tests {
     }
 
     #[test]
+    fn placed_text_uses_nested_bindings_and_helpers() {
+        let t = Template {
+            format: Format::Scene,
+            html: None,
+            media: label(58.0, 40.0),
+            fields: vec![],
+            elements: vec![text(
+                4.0,
+                6.0,
+                50.0,
+                4.0,
+                "{{customer.name}} — {{upper customer.city}}",
+            )],
+            fonts: vec![],
+        };
+        let job = expand(
+            &t,
+            &json(r#"[ { "customer": { "name": "Aiko", "city": "Osaka" } } ]"#),
+        )
+        .unwrap();
+        assert_eq!(
+            text_at(&job.outputs[0].pages[0], 4.0, 6.0),
+            Some("Aiko — OSAKA")
+        );
+    }
+
+    #[test]
     fn substitution_keeps_unmatched_braces_as_text() {
         let rec = &json(r#"[ { "ok": "1" } ]"#).0[0];
-        assert_eq!(substitute_bindings("a {{x} b} {{ok}}", rec), "a {{x} b} 1");
+        assert_eq!(substitute("a {{x} b} {{ok}}", rec), "a {{x} b} 1");
     }
 
     // A frame flattens: its border becomes a rect, its children shift

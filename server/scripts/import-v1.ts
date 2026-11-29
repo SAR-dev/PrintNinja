@@ -213,7 +213,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		process.exit(2);
 	}
 	const { createDbClient } = await import("../src/infra/db/client.js");
-	const db = dryRun ? (undefined as unknown as import("../src/infra/db/client.js").DbClient) : createDbClient(databaseUrl as string);
+	const db = dryRun ? (undefined as unknown as import("../src/infra/db/client.js").DbClient) : createDbClient(databaseUrl as string, process.env.DATABASE_AUTH_TOKEN);
 	try {
 		const report = await importV1({ sqlitePath: source, db, dryRun });
 		console.log(JSON.stringify(report, null, 2));

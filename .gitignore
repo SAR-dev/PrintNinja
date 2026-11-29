@@ -49,6 +49,8 @@ local.properties
 key.properties
 *.keystore
 *.jks
+# Local signing material (Windows PFX and Android keystores).
+scripts/certs/
 
 # Server (TypeScript service, REFACTORING.md Phase 1)
 server/dist

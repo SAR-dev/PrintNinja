@@ -283,7 +283,12 @@ export function usePrintActions({
           printer: store.printerId,
           records: JSON.stringify(records),
           copies: store.copies,
-          test: store.useTestData || !store.dataUrl.trim(),
+          // Inline deep-link records are real data, not a sample print;
+          // only fall back to the template's sample when neither source
+          // was supplied.
+          test:
+            store.useTestData ||
+            (!store.dataUrl.trim() && !store.dataJson.trim()),
           data_url: store.useTestData ? undefined : store.dataUrl || undefined,
           http_method: store.useTestData ? undefined : store.httpMethod,
           data: inline,
