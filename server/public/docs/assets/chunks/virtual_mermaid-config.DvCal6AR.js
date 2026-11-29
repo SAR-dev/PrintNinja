@@ -1,1 +1,0 @@
-const r={securityLevel:"loose",startOnLoad:!1,theme:"base",themeVariables:{background:"#ffffff",primaryColor:"#ffffff",primaryTextColor:"#111111",primaryBorderColor:"#111111",lineColor:"#555555",secondaryColor:"#f0f0f0",tertiaryColor:"#f7f7f7",fontSize:"14px"}};export{r as default};

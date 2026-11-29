@@ -130,6 +130,20 @@ workspace is mounted, so the tests always run against the current
 checkout, and a named volume keeps the dependency build between runs
 (first run compiles everything, later runs recompile only the crate).
 
+## Documentation site
+
+The Markdown guides become the bilingual site at `/docs/` and `/docs/ja/`.
+The generated HTML is **not committed** — it is built on demand:
+
+```bash
+pnpm --filter server docs:build   # writes server/public/docs/
+pnpm --filter server dev          # builds docs, then starts the local service
+```
+
+`pnpm --filter server build` (and therefore the Vercel build command) runs
+the docs build too, so the deployed site is always generated from the
+current Markdown. The OpenAPI UI lives at `/api-docs`.
+
 ## Release
 
 ```bash

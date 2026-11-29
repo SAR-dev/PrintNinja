@@ -1,1 +1,0 @@
-import{_ as r,o,c as l,a0 as i}from"./chunks/framework.B3_caDAF.js";const P=JSON.parse('{"title":"用語集","description":"","frontmatter":{},"headers":[],"relativePath":"ja/GLOSSARY.md","filePath":"ja/GLOSSARY.md"}'),n={name:"ja/GLOSSARY.md"};function s(a,t,e,g,h,c){return o(),l("div",null,[...t[0]||(t[0]=[i("",17)])])}const u=r(n,[["render",s]]);export{P as __pageData,u as default};

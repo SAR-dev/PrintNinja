@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "cd .. && pnpm --filter server docs:build && node scripts/make-mono-icon.mjs && cd server && pnpm db:generate && pnpm build && mkdir -p public && printf 'User-agent: *\\nDisallow: /\\n' > public/robots.txt",
+  "buildCommand": "pnpm db:generate && pnpm build && mkdir -p public && printf 'User-agent: *\\nDisallow: /\\n' > public/robots.txt",
   "outputDirectory": "public",
   "functions": {
     "api/index.ts": {
