@@ -145,6 +145,8 @@ export default withMermaid(
     description: "PrintNinja documentation — English and 日本語",
     appearance: false, // light-only, monochrome design
     lastUpdated: false,
+    // Internal backlogs are for the repo, not the public documentation site.
+    srcExclude: ["todo/**"],
     head: [
       ["link", { rel: "icon", type: "image/svg+xml", href: "/app-icon.svg" }],
       ["meta", { name: "theme-color", content: "#ffffff" }],

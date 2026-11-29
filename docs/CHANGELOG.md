@@ -55,7 +55,7 @@ Only use the headings you actually have entries for.
 - **Label text wraps.** Long text folds into the next line inside its box instead of being cut off; the preview shows what the printer will draw.
 - **Take your labels with you.** Export a label to a file and import it on another computer, complete with its sample data and notes.
 - **Label print options.** Choose orientation, margins and black-and-white for a label, alongside the fit setting you already had.
-- **Smarter label data.** Use nested fields such as `{{customer.name}}`, helpers like `currency`, `date` and `padLeft`, and repeat a block for every row with `{{#each}}`.
+- **Smarter label data.** Use nested fields such as `&#123;&#123;customer.name&#125;&#125;`, helpers like `currency`, `date` and `padLeft`, and repeat a block for every row with `&#123;&#123;#each&#125;&#125;`.
 - **Finer text control.** Set line height, letter spacing and vertical position for label text; frames keep their contents inside padded borders.
 - **Share your labels.** Publish a label for other people, save theirs, restore an earlier version, and keep everything in sync between your PCs.
 - **A documentation site.** Browse the guides in English or 日本語 at `/docs/`, with a searchable sidebar and the same language switcher as the landing page.
