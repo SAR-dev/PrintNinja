@@ -52,4 +52,4 @@ A background service keeps the print queue going even after you swipe the app aw
 
 See the **Phones** section of the [troubleshooting guide](./TROUBLESHOOTING.md#phones). For how pairing, tokens and guests work under the hood, see [Phone and PC sharing](./architecture/PHONE_AND_PC_SHARING.md).
 
-[⬅️ Back to the README](../README.md)
+[⬅️ Back to the README](./project-overview.md)

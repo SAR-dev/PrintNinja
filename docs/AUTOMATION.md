@@ -7,15 +7,15 @@ You do not need any of this to print. It is here for when you want more control.
 
 ## 🎨 Design a template
 
-A **document template** is HTML with `{{placeholders}}` where your data goes, plus a paper size. (Label templates for thermal printers are drawn on a canvas instead — see [Labels](./FEATURES.md#-labels).) This complete example prints a small parcel tag on 80 mm roll paper:
+A **document template** is HTML with `&#123;&#123;placeholders&#125;&#125;` where your data goes, plus a paper size. (Label templates for thermal printers are drawn on a canvas instead — see [Labels](./FEATURES.md#-labels).) This complete example prints a small parcel tag on 80 mm roll paper:
 
 ```html
 <body class="p-2 text-xs font-sans">
   <p class="uppercase tracking-widest text-slate-500">PrintNinja Post</p>
-  <h1 class="text-lg font-bold">To: {{customer.name}}</h1>
-  <p>{{customer.address}}, {{customer.city}} {{customer.zip}}</p>
-  {{barcode "code128" order.tracking width=60 text=false}}
-  <p class="font-mono">{{order.tracking}}</p>
+  <h1 class="text-lg font-bold">To: &#123;&#123;customer.name&#125;&#125;</h1>
+  <p>&#123;&#123;customer.address&#125;&#125;, &#123;&#123;customer.city&#125;&#125; &#123;&#123;customer.zip&#125;&#125;</p>
+  &#123;&#123;barcode "code128" order.tracking width=60 text=false&#125;&#125;
+  <p class="font-mono">&#123;&#123;order.tracking&#125;&#125;</p>
 </body>
 ```
 
@@ -30,8 +30,8 @@ With this data (JSON):
 
 Three things to know:
 
-- **`{{dotted.paths}}` print text.** Nested keys walk the data (`{{customer.name}}`), and `{{#each order.items}}...{{/each}}` repeats a block once per list entry. Helpers such as `currency`, `date`, `upper`, `lower`, `number` and `padLeft` are available.
-- **`{{barcode}}` draws the barcode.** `{{barcode "code128" order.tracking}}` makes an inline image from the data, so no image files are needed. QR codes work the same way with `"qrcode"`.
+- **`&#123;&#123;dotted.paths&#125;&#125;` print text.** Nested keys walk the data (`&#123;&#123;customer.name&#125;&#125;`), and `&#123;&#123;#each order.items&#125;&#125;...&#123;&#123;/each&#125;&#125;` repeats a block once per list entry. Helpers such as `currency`, `date`, `upper`, `lower`, `number` and `padLeft` are available.
+- **`&#123;&#123;barcode&#125;&#125;` draws the barcode.** `&#123;&#123;barcode "code128" order.tracking&#125;&#125;` makes an inline image from the data, so no image files are needed. QR codes work the same way with `"qrcode"`.
 - **The page size is the paper.** Set 80 mm wide in Page Setup for roll paper (or 102 × 152 mm for a 4×6 label); the preview shows exactly that. Tailwind classes such as `p-2` and `font-bold` work and are built into the printout. Anything the network cannot reach at print time (remote images, web fonts) will not load, so embed them as `data:` links instead.
 
 Every new document template starts from a ready-made example (Receipt, Delivery Slip, Invoice, Shipping Label, Kitchen Ticket or Blank), so you always have something concrete to edit. Label templates start as a blank label you arrange on the canvas.
@@ -94,4 +94,4 @@ Other options include `url` (a data link), `data` (records for a label job), `fo
 - [Queue and history](./architecture/QUEUE_AND_HISTORY.md): the queue, timings, metrics and callbacks
 - [Glossary](./GLOSSARY.md): plain meanings for the terms used here
 
-[⬅️ Back to the README](../README.md)
+[⬅️ Back to the README](./project-overview.md)

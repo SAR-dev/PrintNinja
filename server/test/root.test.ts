@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
@@ -36,7 +38,7 @@ describe("GET /", () => {
     expect(html).not.toContain("<script src=");
 
     // The same app icon the desktop frontend uses, not a hand-drawn stand-in.
-    expect(html).toContain('src="/app-icon.svg"');
+    expect(html).toContain('src="/app-icon-mono.svg"');
     expect(html).not.toContain("prefers-color-scheme");
   });
 
@@ -49,4 +51,20 @@ describe("GET /", () => {
     expect(response.body).toContain("<svg");
     expect(response.body).toContain('viewBox="0 0 1024 1024"');
   });
+
+  // Docs are generated at build/dev time, not committed. Skip the check on
+  // a fresh checkout that has not built them yet.
+  it.skipIf(!existsSync(join(process.cwd(), "public", "docs", "index.html")))(
+    "serves the built documentation in both languages",
+    async () => {
+      app = await buildApp({ config: testConfig(), deps: fakeDeps() });
+      const en = await app.inject({ method: "GET", url: "/docs/" });
+      const ja = await app.inject({ method: "GET", url: "/docs/ja/" });
+
+      expect(en.statusCode).toBe(200);
+      expect(ja.statusCode).toBe(200);
+      expect(en.body).toContain("PrintNinja Docs");
+      expect(ja.body).toContain("PrintNinja ドキュメント");
+    },
+  );
 });

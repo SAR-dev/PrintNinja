@@ -216,10 +216,10 @@ describe("health route", () => {
     expect(body.version).toMatch(/^\d+\.\d+\.\d+/);
   });
 
-  it("serves the raw document at /openapi.json and the UI at /docs", async () => {
+  it("serves the raw document at /openapi.json and the UI at /api-docs", async () => {
     const app = await buildApp({ config: testConfig(), deps: fakeDeps() });
     const json = await app.inject({ method: "GET", url: "/openapi.json" });
-    const docs = await app.inject({ method: "GET", url: "/docs" });
+    const docs = await app.inject({ method: "GET", url: "/api-docs" });
     await app.close();
 
     expect(json.statusCode).toBe(200);

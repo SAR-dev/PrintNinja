@@ -16,6 +16,7 @@ import { registerErrorHandling } from "./http/plugins/errorHandler.js";
 import { authRoutes } from "./http/routes/auth.js";
 import { communityRoutes } from "./http/routes/community.js";
 import { demoRoutes } from "./http/routes/demo.js";
+import { docsRoutes } from "./http/routes/docs.js";
 import { accountRoutes } from "./http/routes/account.js";
 import { libraryRoutes } from "./http/routes/library.js";
 import { healthRoutes } from "./http/routes/health.js";
@@ -118,7 +119,7 @@ export async function buildApp(args: {
 
   if (config.docsEnabled) {
     await app.register(swaggerUi, {
-      routePrefix: "/docs",
+      routePrefix: "/api-docs",
       uiConfig: { docExpansion: "none", deepLinking: false },
     });
     app.get("/openapi.json", { schema: { hide: true } }, async () =>
@@ -129,7 +130,8 @@ export async function buildApp(args: {
   // The health routes own their full /v2/health and /v2/ready paths;
   // no prefix here.
   await app.register(healthRoutes, { ping: deps.ping });
-  // No deps: the landing and demo pages are static files served locally.
+  // No deps: the landing, demo and docs pages are static files served locally.
+  await app.register(docsRoutes);
   await app.register(rootRoutes);
   await app.register(demoRoutes);
 

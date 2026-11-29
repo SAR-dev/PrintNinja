@@ -1,6 +1,6 @@
 # 📚 PrintNinja documentation
 
-Pick the guide that matches what you want to do. New here? Start with the [main README](../README.md).
+Pick the guide that matches what you want to do. New here? Start with the [main README](./project-overview.md).
 
 ## 🙂 For everyone
 
@@ -31,4 +31,4 @@ Pick the guide that matches what you want to do. New here? Start with the [main 
 - 🎨 [UI guide](./UI_GUIDE.md): design principles, components and status wording
 - ✅ [CI](./CI.md): local checks, hosted workflow and scheduled jobs
 - 🚢 [Release](./RELEASE.md) and [Signing](./SIGNING.md): releasing and signing
-- 💙 [Contributing](../CONTRIBUTING.md): how to help, including ways that need no code
+- 💙 [Contributing](./project-overview.md): how to help, including ways that need no code

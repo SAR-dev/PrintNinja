@@ -74,4 +74,4 @@ Open **Settings** in PrintNinja and check that the background service is running
 - 📖 Not sure what a word means? See the [glossary](./GLOSSARY.md).
 - 🗺️ Printer you cannot get working? It may be a [known limitation](./LIMITATIONS.md), which includes what to do instead.
 
-[⬅️ Back to the README](../README.md)
+[⬅️ Back to the README](./project-overview.md)

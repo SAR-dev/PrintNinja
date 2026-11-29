@@ -27,6 +27,9 @@ COPY server/package.json server/
 COPY e2e/package.json e2e/
 RUN pnpm install --frozen-lockfile
 
+# Docs sources and VitePress config live at the workspace root; the build
+# stage needs them to generate server/public/docs at image build time.
+COPY docs/ docs/
 COPY server/ server/
 WORKDIR /app/server
 # Migrations run at boot, so the schema travels with the sources.
