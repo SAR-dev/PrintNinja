@@ -52,6 +52,12 @@ export interface TextStyle {
   bold?: boolean;
   italic?: boolean;
   align?: Align;
+  /** Line height as a multiple of the font size. */
+  line_height?: number;
+  /** Extra space between glyphs, in millimetres. */
+  letter_spacing_mm?: number;
+  /** Where lines sit inside the box. */
+  vertical_align?: "top" | "middle" | "bottom";
 }
 
 /** A 1-D barcode kind. */
@@ -60,8 +66,15 @@ export type BarcodeKind =
   | "code39"
   | "code93"
   | "ean13"
+  | "ean8"
   | "upca"
-  | "itf";
+  | "itf"
+  | "codabar"
+  | "upce"
+  | "itf14"
+  | "datamatrix"
+  | "pdf417"
+  | "aztec";
 
 /**
  * One element of a scene. Top-level elements are placed absolutely on
@@ -128,6 +141,8 @@ export type Element =
       size: Size;
       /** The outline's thickness in mm; 0 = no border. */
       border_mm: number;
+      /** Space between the border and children, in mm. Defaults to 0. */
+      padding_mm?: number;
       /** Relative to the frame's top-left, like group items. */
       children: Element[];
       /** The frame's children take this page. */
@@ -161,10 +176,11 @@ export interface Field {
 export type FontFormat = "truetype" | "opentype" | "woff" | "woff2";
 
 /**
- * An embedded font for the document track (the previous app's "upload a
- * font"): the UI turns each entry into an `@font-face` data URI before the
- * HTML reaches the browser, so the rendered document carries its own font
- * and nothing is installed on the machine.
+ * An embedded font (the previous app's "upload a font"). Document track:
+ * the UI turns each entry into an `@font-face` data URI before the HTML
+ * reaches the browser. Scene track: the renderer reads TrueType/OpenType
+ * bytes and draws text whose `style.font` names `family`. Either way the
+ * output carries its own font and nothing is installed on the machine.
  */
 export interface TemplateFont {
   /** The `font-family` the template's CSS references. */
@@ -184,7 +200,7 @@ export interface Template {
   /** Declared data fields (optional). */
   fields?: Field[];
   elements: Element[];
-  /** The document's embedded fonts (document track only). */
+  /** Embedded fonts: `@font-face` sources (document) or text fonts (scene). */
   fonts?: TemplateFont[];
   /** Sample records saved with a label template for test prints. */
   sample_data?: unknown;
@@ -207,13 +223,55 @@ export function substituteBindings(
   );
 }
 
-/** The data bindings `{{name}}` in a string, in order of first use. */
+/** The font families the text elements name, first-seen order, trimmed. */
+export function fontFamilies(elements: Element[]): string[] {
+  const out: string[] = [];
+  const walk = (els: Element[]) => {
+    for (const el of els) {
+      if (el.type === "text") {
+        const family = el.style.font?.trim();
+        if (
+          family &&
+          !out.some((f) => f.toLowerCase() === family.toLowerCase())
+        ) {
+          out.push(family);
+        }
+      } else if (el.type === "group") walk(el.items);
+      else if (el.type === "frame") walk(el.children);
+    }
+  };
+  walk(elements);
+  return out;
+}
+
+const BINDING_HELPERS = new Set([
+  "currency",
+  "date",
+  "upper",
+  "lower",
+  "number",
+  "padLeft",
+  "barcode",
+  "qrcode",
+]);
+
+/** The data fields a string binds, in order of first use. Helper names
+ * are not fields: `{{upper name}}` binds `name`, not `upper`. */
 export function bindingNames(s: string): string[] {
   const names: string[] = [];
-  const re = /\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g;
+  const re = /\{\{([#/]?)\s*([A-Za-z_][\w.]*)((?:\s+[^}]*)?)\}\}/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(s)) !== null) {
-    if (!names.includes(m[1])) names.push(m[1]);
+    if (m[1] === "/") continue;
+    let name = m[2];
+    if (!m[1] && BINDING_HELPERS.has(name)) {
+      name =
+        m[3]
+          .trim()
+          .split(/\s+/)
+          .find((arg) => /^[A-Za-z_][\w.]*$/.test(arg)) ?? "";
+    }
+    if (name && !names.includes(name)) names.push(name);
   }
   return names;
 }

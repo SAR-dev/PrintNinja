@@ -27,10 +27,14 @@ import {
   NESTED_ELEMENT_TYPES,
   type Path,
 } from "@/lib/scene/editor-model";
+import { useUploadedSceneFonts } from "@/lib/scene/fonts";
 import type { Align, BarcodeKind, Element } from "@/lib/scene/schema";
 import { AddElement } from "./ElementList";
 import { NumField, PlacementSelect, SwitchRow } from "./Fields";
 import type { useSceneTemplate } from "./useSceneTemplate";
+
+/** The select's value for "no font chosen" (an empty value is not allowed). */
+const DEFAULT_FONT_VALUE = "__default__";
 
 export function SelectedElementPanel({
   scene,
@@ -44,6 +48,7 @@ export function SelectedElementPanel({
   selectedPath: Path;
 }) {
   const t = useTranslation().t;
+  const uploadedFonts = useUploadedSceneFonts();
   return (
     <Card>
       <CardHeader className="max-md:pt-5">
@@ -173,6 +178,52 @@ export function SelectedElementPanel({
                 }
               />
             </div>
+            <div className="flex flex-col gap-1">
+              <Label>{t("scene.font")}</Label>
+              <Select
+                value={selected.style.font?.trim() || DEFAULT_FONT_VALUE}
+                onValueChange={(v) =>
+                  scene.updateSelected((el) => {
+                    if (el.type !== "text") return el;
+                    const { font: _drop, ...rest } = el.style;
+                    return {
+                      ...el,
+                      style:
+                        v === DEFAULT_FONT_VALUE ? rest : { ...rest, font: v },
+                    };
+                  })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={DEFAULT_FONT_VALUE}>
+                    {t("scene.font_default")}
+                  </SelectItem>
+                  {uploadedFonts.map((row) => (
+                    <SelectItem key={row.server_id} value={row.family.trim()}>
+                      {row.family.trim()}
+                    </SelectItem>
+                  ))}
+                  {selected.style.font?.trim() &&
+                    !uploadedFonts.some(
+                      (row) =>
+                        row.family.trim().toLowerCase() ===
+                        selected.style.font?.trim().toLowerCase(),
+                    ) && (
+                      <SelectItem value={selected.style.font.trim()}>
+                        {t("scene.font_missing", {
+                          name: selected.style.font.trim(),
+                        })}
+                      </SelectItem>
+                    )}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {t("scene.font_note")}
+              </p>
+            </div>
             <div className="flex items-end gap-3">
               <div className="flex flex-1 flex-col gap-1">
                 <Label>{t("scene.align")}</Label>
@@ -204,6 +255,69 @@ export function SelectedElementPanel({
                     </SelectItem>
                     <SelectItem value="right">
                       {t("scene.align_right")}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <NumField
+                id="t-line-height"
+                label={t("scene.line_height")}
+                value={selected.style.line_height ?? 1}
+                step={0.1}
+                onChange={(v) =>
+                  scene.updateSelected((el) =>
+                    el.type === "text"
+                      ? { ...el, style: { ...el.style, line_height: v } }
+                      : el,
+                  )
+                }
+              />
+              <NumField
+                id="t-letter-spacing"
+                label={t("scene.letter_spacing")}
+                value={selected.style.letter_spacing_mm ?? 0}
+                step={0.1}
+                onChange={(v) =>
+                  scene.updateSelected((el) =>
+                    el.type === "text"
+                      ? {
+                          ...el,
+                          style: { ...el.style, letter_spacing_mm: v },
+                        }
+                      : el,
+                  )
+                }
+              />
+              <div className="flex flex-col gap-1">
+                <Label>{t("scene.vertical_align")}</Label>
+                <Select
+                  value={selected.style.vertical_align ?? "top"}
+                  onValueChange={(v) =>
+                    scene.updateSelected((el) =>
+                      el.type === "text"
+                        ? {
+                            ...el,
+                            style: {
+                              ...el.style,
+                              vertical_align: v as "top" | "middle" | "bottom",
+                            },
+                          }
+                        : el,
+                    )
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="top">{t("scene.valign_top")}</SelectItem>
+                    <SelectItem value="middle">
+                      {t("scene.valign_middle")}
+                    </SelectItem>
+                    <SelectItem value="bottom">
+                      {t("scene.valign_bottom")}
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -373,8 +487,15 @@ export function SelectedElementPanel({
                       <SelectItem value="code39">Code 39</SelectItem>
                       <SelectItem value="code93">Code 93</SelectItem>
                       <SelectItem value="ean13">EAN-13</SelectItem>
+                      <SelectItem value="ean8">EAN-8</SelectItem>
                       <SelectItem value="upca">UPC-A</SelectItem>
                       <SelectItem value="itf">ITF</SelectItem>
+                      <SelectItem value="codabar">Codabar</SelectItem>
+                      <SelectItem value="upce">UPC-E</SelectItem>
+                      <SelectItem value="itf14">ITF-14</SelectItem>
+                      <SelectItem value="datamatrix">Data Matrix</SelectItem>
+                      <SelectItem value="pdf417">PDF417</SelectItem>
+                      <SelectItem value="aztec">Aztec</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -544,6 +665,17 @@ export function SelectedElementPanel({
                 onChange={(v) =>
                   scene.updateSelected((el) =>
                     el.type === "frame" ? { ...el, border_mm: v } : el,
+                  )
+                }
+              />
+              <NumField
+                id="f-padding"
+                label={t("scene.padding_mm")}
+                step={0.05}
+                value={selected.padding_mm ?? 0}
+                onChange={(v) =>
+                  scene.updateSelected((el) =>
+                    el.type === "frame" ? { ...el, padding_mm: v } : el,
                   )
                 }
               />

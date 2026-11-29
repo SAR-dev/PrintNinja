@@ -24,7 +24,13 @@ import {
   type Selection,
 } from "@/lib/scene/editor-model";
 import {
+  cssFontFamily,
+  ensureFontFace,
+  useUploadedSceneFonts,
+} from "@/lib/scene/fonts";
+import {
   bindingNames,
+  fontFamilies,
   substituteBindings,
   type Element,
   type Template,
@@ -90,8 +96,11 @@ function symbolFits(
   dpi: number | null,
 ): boolean {
   if (dpi === null || box_mm <= 0) return true;
+  const cols = enc.side ?? 1;
+  const rows = enc.rows ?? cols;
+  const aspect = enc.aspect ?? 1;
   const total = enc.side
-    ? enc.side + 2 * enc.quiet
+    ? Math.max(cols + 2 * enc.quiet, (rows + 2 * enc.quiet) * aspect)
     : enc.modules.length + 2 * enc.quiet;
   return (box_mm * dpi) / 25.4 / total >= 1;
 }
@@ -120,6 +129,12 @@ function symbolReason(kind: string, value: string): string {
   const { t } = useTranslation();
   if (value.trim() === "") return t("scene.sym_empty");
   if (kind === "ean13") return t("scene.sym_ean13");
+  if (kind === "ean8") return t("scene.sym_ean8");
+  if (kind === "codabar") return t("scene.sym_codabar");
+  if (kind === "upce") return t("scene.sym_upce");
+  if (kind === "itf14") return t("scene.sym_itf14");
+  if (["datamatrix", "pdf417", "aztec"].includes(kind))
+    return t("scene.sym_2d");
   if (kind === "upca") return t("scene.sym_upca");
   if (kind === "itf") return t("scene.sym_itf");
   if (kind === "code128") return t("scene.sym_code128");
@@ -275,15 +290,24 @@ function QrGlyph({
         : symbolReason("qr", el.value);
     return <Placeholder x={x} y={y} w={h} h={h} label={label} scale={scale} />;
   }
-  const side = enc.side ?? 1;
-  const cell = h / (side + 2 * enc.quiet);
+  const cols = enc.side ?? 1;
+  const rows = enc.rows ?? cols;
+  const aspect = enc.aspect ?? 1;
+  const cellW = Math.min(
+    h / (cols + 2 * enc.quiet),
+    h / ((rows + 2 * enc.quiet) * aspect),
+  );
+  const cellH = cellW * aspect;
+  // Centre the symbol (quiet zone included) the way the renderer does.
+  const offX = (h - (cols + 2 * enc.quiet) * cellW) / 2 + enc.quiet * cellW;
+  const offY = (h - (rows + 2 * enc.quiet) * cellH) / 2 + enc.quiet * cellH;
   let d = "";
-  for (let r = 0; r < side; r++) {
-    for (let c = 0; c < side; c++) {
-      if (enc.modules[r * side + c] === 0) continue;
-      const px = x + (c + enc.quiet) * cell;
-      const py = y + (r + enc.quiet) * cell;
-      d += `M${px * scale} ${py * scale}h${cell * scale}v${cell * scale}h${-cell * scale}Z`;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (enc.modules[r * cols + c] === 0) continue;
+      const px = x + offX + c * cellW;
+      const py = y + offY + r * cellH;
+      d += `M${px * scale} ${py * scale}h${cellW * scale}v${cellH * scale}h${-cellW * scale}Z`;
     }
   }
   return (
@@ -362,6 +386,40 @@ interface GlyphArgs {
   dpi: number | null;
 }
 
+/** Offscreen measurer for canvas-side text wrapping. */
+let measureContext: CanvasRenderingContext2D | null | undefined;
+
+/** Fold a label text element into lines that fit its box, as the Rust raster renderer does. */
+function wrapText(
+  text: string,
+  boxPx: number,
+  fontPx: number,
+  family: string,
+): string[] {
+  if (typeof document === "undefined") return text.split("\n");
+  if (measureContext === undefined) {
+    measureContext = document.createElement("canvas").getContext("2d");
+  }
+  const ctx = measureContext;
+  if (!ctx || boxPx <= 0) return text.split("\n");
+  ctx.font = `${fontPx}px ${family || "sans-serif"}`;
+  const lines: string[] = [];
+  for (const paragraph of text.split("\n")) {
+    let line = "";
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(candidate).width > boxPx) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = candidate;
+      }
+    }
+    lines.push(line);
+  }
+  return lines.length > 0 ? lines : [""];
+}
+
 /** The static drawing of one element (no selection chrome). */
 function glyph(el: Element, { scale, record, showSample, dpi }: GlyphArgs) {
   const { t } = useTranslation();
@@ -372,17 +430,40 @@ function glyph(el: Element, { scale, record, showSample, dpi }: GlyphArgs) {
       const anchor =
         align === "center" ? "middle" : align === "right" ? "end" : "start";
       const tx = x + (align === "center" ? w / 2 : align === "right" ? w : 0);
+      const family = el.style.font?.trim()
+        ? cssFontFamily(el.style.font.trim())
+        : "sans-serif";
+      const content = showSample
+        ? substituteBindings(el.content, record)
+        : el.content;
+      const fontPx = el.style.size_mm * scale;
+      const linePx = fontPx * (el.style.line_height ?? 1.1);
+      const spacingPx = (el.style.letter_spacing_mm ?? 0) * scale;
+      const lines = wrapText(content, w * scale, fontPx, family);
+      const usedPx = lines.length * linePx;
+      const offsetPx =
+        el.style.vertical_align === "middle"
+          ? (h * scale - usedPx) / 2
+          : el.style.vertical_align === "bottom"
+            ? h * scale - usedPx
+            : 0;
       return (
         <text
           x={tx * scale}
-          y={(el.at.y_mm + el.style.size_mm) * scale}
+          y={el.at.y_mm * scale + offsetPx + fontPx}
           textAnchor={anchor}
-          fontSize={el.style.size_mm * scale}
+          fontSize={fontPx}
+          letterSpacing={spacingPx || undefined}
+          fontFamily={family}
           fontWeight={el.style.bold ? 700 : 400}
           fontStyle={el.style.italic ? "italic" : undefined}
           fill={INK}
         >
-          {showSample ? substituteBindings(el.content, record) : el.content}
+          {lines.map((line, i) => (
+            <tspan key={i} x={tx * scale} dy={i === 0 ? 0 : linePx}>
+              {line}
+            </tspan>
+          ))}
         </text>
       );
     }
@@ -526,24 +607,28 @@ function FrameGlyph({
           strokeWidth={Math.max(0.5, el.border_mm * scale)}
         />
       )}
-      {el.children.map((child, i) =>
-        interactive ? (
-          <ElementNode
-            key={i}
-            el={child}
-            path={[...path, i]}
-            scale={scale}
-            record={record}
-            showSample={showSample}
-            dpi={dpi}
-            isSelected={isSelected}
-            beginDrag={beginDrag}
-            beginResize={beginResize}
-          />
-        ) : (
-          <g key={i}>{glyph(child, { scale, record, showSample, dpi })}</g>
-        ),
-      )}
+      <g
+        transform={`translate(${(el.padding_mm ?? 0) * scale},${(el.padding_mm ?? 0) * scale})`}
+      >
+        {el.children.map((child, i) =>
+          interactive ? (
+            <ElementNode
+              key={i}
+              el={child}
+              path={[...path, i]}
+              scale={scale}
+              record={record}
+              showSample={showSample}
+              dpi={dpi}
+              isSelected={isSelected}
+              beginDrag={beginDrag}
+              beginResize={beginResize}
+            />
+          ) : (
+            <g key={i}>{glyph(child, { scale, record, showSample, dpi })}</g>
+          ),
+        )}
+      </g>
     </g>
   );
 }
@@ -716,6 +801,19 @@ export function SceneCanvas({
   const height = hMm * scale;
   const drag = useRef<Drag | null>(null);
   const resize = useRef<Resize | null>(null);
+
+  // Fonts the template names: register the uploaded ones with the browser
+  // so the SVG text matches the backend's rendering.
+  const uploadedFonts = useUploadedSceneFonts();
+  useEffect(() => {
+    const used = fontFamilies(template.elements).map((f) => f.toLowerCase());
+    if (used.length === 0) return;
+    for (const row of uploadedFonts) {
+      if (used.includes(row.family.trim().toLowerCase())) {
+        void ensureFontFace(row);
+      }
+    }
+  }, [template.elements, uploadedFonts]);
 
   const beginDrag = (path: Path, e: ReactPointerEvent) => {
     if (!onSelect || !onMove || !onDragStart) return;

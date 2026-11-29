@@ -140,8 +140,12 @@ pub struct Size {
     pub h_mm: f32,
 }
 
+fn zero_f32(v: &f32) -> bool {
+    *v == 0.0
+}
+
 /// Text appearance. Sizes are in millimetres.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct TextStyle {
     /// Character height, in mm.
     pub size_mm: f32,
@@ -154,6 +158,26 @@ pub struct TextStyle {
     pub italic: bool,
     #[serde(default)]
     pub align: Align,
+    /// Line height as a multiple of the font size; `None` keeps the
+    /// renderer's natural leading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_height: Option<f32>,
+    /// Extra space between glyphs, in millimetres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_spacing_mm: Option<f32>,
+    /// Where the lines sit inside the element's box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vertical_align: Option<VerticalAlign>,
+}
+
+/// Vertical placement of text inside its box.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum VerticalAlign {
+    #[default]
+    Top,
+    Middle,
+    Bottom,
 }
 
 /// Horizontal text alignment inside the element's box.
@@ -175,8 +199,15 @@ pub enum BarcodeKind {
     Code39,
     Code93,
     Ean13,
+    Ean8,
     Upca,
     Itf,
+    Codabar,
+    Upce,
+    Itf14,
+    DataMatrix,
+    Pdf417,
+    Aztec,
 }
 
 /// One element of a scene.
@@ -252,6 +283,9 @@ pub enum Element {
         size: Size,
         /// The outline's thickness in mm; 0 = no border.
         border_mm: f32,
+        /// Space between the border and children, in mm.
+        #[serde(default, skip_serializing_if = "zero_f32")]
+        padding_mm: f32,
         /// Placed relative to the frame's top-left, like group items.
         /// Fixed elements and other frames — not groups (v1).
         children: Vec<Element>,
@@ -276,6 +310,19 @@ pub enum Element {
 }
 
 impl Element {
+    /// Every font family a text element in this tree names, in
+    /// document order (duplicates included).
+    pub fn font_families(&self) -> Vec<&str> {
+        match self {
+            Element::Text { style, .. } => style.font.as_deref().into_iter().collect(),
+            Element::Group { items, .. } => items.iter().flat_map(Element::font_families).collect(),
+            Element::Frame { children, .. } => {
+                children.iter().flat_map(Element::font_families).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// The data bindings `{{name}}` this element's text carries.
     pub fn bindings(&self) -> Vec<String> {
         match self {
@@ -383,29 +430,45 @@ pub struct Template {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<Field>,
     pub elements: Vec<Element>,
-    /// The document's embedded fonts (document track only; see
-    /// [`TemplateFont`]). Ignored by the scene track.
+    /// The template's embedded fonts (see [`TemplateFont`]). On the
+    /// document track they are `@font-face` sources for the browser; on
+    /// the scene track the renderer draws text with the ones named by an
+    /// element's `style.font`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fonts: Vec<TemplateFont>,
 }
 
-/// An embedded font for the document track (the previous app's
-/// "upload a font" feature): the UI turns each entry into an
-/// `@font-face` data URI before the HTML reaches the browser, so the
-/// rendered document carries its own font and nothing is installed on
-/// the machine.
+/// An embedded font (the previous app's "upload a font" feature).
+/// Document track: the UI turns each entry into an `@font-face` data URI
+/// before the HTML reaches the browser. Scene track: the renderer loads
+/// the bytes itself and draws text whose `style.font` names `family`
+/// (case-insensitive) with them. Either way the rendered output carries
+/// its own font and nothing is installed on the machine.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct TemplateFont {
     /// The `font-family` the template's CSS references.
     pub family: String,
     /// The `@font-face` format: `truetype`, `opentype`, `woff` or
-    /// `woff2`.
+    /// `woff2`. The scene track reads only `truetype` and `opentype`.
     pub format: String,
     /// The font file's bytes, base64.
     pub data: String,
 }
 
 impl Template {
+    /// The distinct font families the template's text elements name,
+    /// first-seen order, trimmed.
+    pub fn font_families(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for family in self.elements.iter().flat_map(Element::font_families) {
+            let family = family.trim();
+            if !family.is_empty() && !out.iter().any(|f| f.eq_ignore_ascii_case(family)) {
+                out.push(family.to_string());
+            }
+        }
+        out
+    }
+
     /// Structural checks that catch a bad template before a job is
     /// queued. Geometry checks use the media's page/label/cut size.
     pub fn validate(&self) -> Result<(), TemplateError> {
@@ -476,6 +539,7 @@ impl Template {
             Element::Frame {
                 size,
                 border_mm,
+                padding_mm,
                 children,
                 ..
             } => {
@@ -486,6 +550,10 @@ impl Template {
                 if !border_mm.is_finite() || *border_mm < 0.0 {
                     return Err(TemplateError::BadBorder(*border_mm));
                 }
+                if !padding_mm.is_finite() || *padding_mm < 0.0 {
+                    return Err(TemplateError::BadBorder(*padding_mm));
+                }
+                let pad = padding_mm.max(0.0);
                 for child in children {
                     // A frame holds fixed elements; the repeating case
                     // is a group, and a group cannot sit in a frame
@@ -502,13 +570,14 @@ impl Template {
                     // A child must stay inside the frame's box — the
                     // frame's own size, not the page's.
                     let child_at = other_at(child);
-                    let over_x = child_at.x_mm + child.width_mm() > size.w_mm;
-                    let over_y = child_at.y_mm + child.height_mm() > size.h_mm;
+                    // Padding shrinks the usable box on both edges.
+                    let over_x = pad + child_at.x_mm + child.width_mm() > size.w_mm - pad;
+                    let over_y = pad + child_at.y_mm + child.height_mm() > size.h_mm - pad;
                     if over_x || over_y {
                         let (edge, limit) = if over_x {
-                            (child_at.x_mm + child.width_mm(), size.w_mm)
+                            (pad + child_at.x_mm + child.width_mm(), size.w_mm - pad)
                         } else {
-                            (child_at.y_mm + child.height_mm(), size.h_mm)
+                            (pad + child_at.y_mm + child.height_mm(), size.h_mm - pad)
                         };
                         return Err(TemplateError::FrameChildOutside {
                             element: element_name(child),
@@ -697,29 +766,175 @@ pub fn binding_names(s: &str) -> Vec<String> {
 /// becomes the empty string); anything else between braces is left
 /// exactly as written, so what the validator sees and what the browser
 /// prints are the same text.
+/// Position of the `{{/each}}` that closes the block at the start of
+/// `text`. Nested `{{#each}}` blocks are counted, so an inner close does
+/// not truncate its outer body.
+fn each_close(text: &str) -> Option<usize> {
+    let mut scan = 0;
+    let mut depth = 1usize;
+    while let Some(next) = text[scan..].find("{{") {
+        let pos = scan + next;
+        let after = &text[pos + 2..];
+        if after.starts_with("#each ") && after.contains("}}") {
+            depth += 1;
+        } else if after.starts_with("/each}}") {
+            depth -= 1;
+            if depth == 0 {
+                return Some(pos);
+            }
+        }
+        scan = pos + 2;
+    }
+    None
+}
+
 pub fn substitute(html: &str, record: &Record) -> String {
     let mut out = String::with_capacity(html.len());
     let mut rest = html;
+    // `{{#each field}}…{{/each}}` repeats its body for every row.
+    while let Some(open) = rest.find("{{#each ") {
+        out.push_str(&rest[..open]);
+        let body_start = &rest[open + 8..];
+        let Some(field_end) = body_start.find("}}") else {
+            out.push_str(&rest[open..]);
+            return out;
+        };
+        let field = body_start[..field_end].trim();
+        let after = &body_start[field_end + 2..];
+        let Some(close) = each_close(after) else {
+            out.push_str(&rest[open..]);
+            return out;
+        };
+        let inner = &after[..close];
+        if let Some(rows) = record.get(field).and_then(|v| v.as_rows()) {
+            for row in rows {
+                out.push_str(&substitute(inner, row));
+            }
+        }
+        rest = &after[close + 9..];
+    }
+    out.push_str(&render_bindings(rest, record));
+    out
+}
+
+/// Resolve one binding expression: a dotted field path or a helper call.
+fn binding(expr: &str, record: &Record) -> String {
+    let expr = expr.trim();
+    let tokens: Vec<&str> = expr.split_whitespace().collect();
+    if tokens.is_empty() {
+        return String::new();
+    }
+    let value = |arg: &str| -> String {
+        let arg = arg.trim_matches('"').trim_matches('\'');
+        if let Some(v) = record.get(arg) {
+            v.as_text().to_string()
+        } else if arg.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+            // A field path that has no value reads as empty.
+            String::new()
+        } else {
+            arg.to_string()
+        }
+    };
+    match tokens[0] {
+        "upper" => value(tokens.get(1).copied().unwrap_or("")).to_uppercase(),
+        "lower" => value(tokens.get(1).copied().unwrap_or("")).to_lowercase(),
+        "number" => {
+            let n = value(tokens.get(1).copied().unwrap_or(""))
+                .parse::<f64>()
+                .unwrap_or(0.0);
+            let decimals = tokens
+                .get(2)
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            format!("{n:.decimals$}")
+        }
+        "padLeft" => {
+            let text = value(tokens.get(1).copied().unwrap_or(""));
+            let width = tokens
+                .get(2)
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            let pad = tokens.get(3).map(|s| s.trim_matches('"')).unwrap_or(" ");
+            if text.len() >= width {
+                text
+            } else {
+                format!("{}{}", pad.repeat(width - text.len()), text)
+            }
+        }
+        "currency" => {
+            let n = value(tokens.get(1).copied().unwrap_or(""))
+                .parse::<f64>()
+                .unwrap_or(0.0);
+            let symbol = tokens.get(2).map(|s| s.trim_matches('"')).unwrap_or("$");
+            format!("{symbol}{n:.2}")
+        }
+        "date" => {
+            let raw = value(tokens.get(1).copied().unwrap_or(""));
+            match chrono::DateTime::parse_from_rfc3339(&raw) {
+                Ok(dt) => {
+                    let dt = dt.with_timezone(&chrono::Local);
+                    let format = tokens
+                        .get(2)
+                        .map(|s| s.trim_matches('"'))
+                        .unwrap_or("%Y-%m-%d");
+                    match format {
+                        "short" => dt.format("%d %b %Y").to_string(),
+                        "long" => dt.format("%d %B %Y, %H:%M").to_string(),
+                        "time" => dt.format("%H:%M").to_string(),
+                        "datetime" => dt.format("%Y-%m-%d %H:%M").to_string(),
+                        other => dt.format(other).to_string(),
+                    }
+                }
+                // A non-date value is echoed, never mangled.
+                Err(_) => raw,
+            }
+        }
+        "barcode" | "qrcode" => value(tokens.get(1).copied().unwrap_or("")),
+        _ => value(expr),
+    }
+}
+
+/// Only these shapes count as a scene binding. Anything else between
+/// braces is left exactly as written, as it was before helpers existed.
+fn recognized_binding(expr: &str) -> bool {
+    if expr.is_empty() || expr.starts_with('#') || expr.starts_with('/') {
+        return false;
+    }
+    const HELPERS: &[&str] = &[
+        "currency", "date", "upper", "lower", "number", "padLeft", "barcode", "qrcode",
+    ];
+    let first = expr.split_whitespace().next().unwrap_or("");
+    if HELPERS.contains(&first) {
+        return true;
+    }
+    let mut chars = expr.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
+        && expr
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+}
+
+/// Replace `{{…}}` expressions without touching unknown syntax.
+fn render_bindings(text: &str, record: &Record) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
     while let Some(open) = rest.find("{{") {
         out.push_str(&rest[..open]);
         let after = &rest[open + 2..];
-        let name: String = after
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect();
-        let recognized = !name.is_empty()
-            && name
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            && after.get(name.len()..name.len() + 2) == Some("}}");
-        if recognized {
-            out.push_str(record.get(&name).map(Value::as_text).unwrap_or(""));
-            rest = &after[name.len() + 2..];
-        } else {
+        let Some(end) = after.find("}}") else {
+            out.push_str(&rest[open..]);
+            return out;
+        };
+        let expr = &after[..end];
+        if !recognized_binding(expr) {
+            // Keep the opening braces and re-scan from after them: the
+            // inner `{{title}}` of `{{{{title}}}}` is still a binding.
             out.push_str("{{");
             rest = after;
+            continue;
         }
+        out.push_str(&binding(expr, record));
+        rest = &after[end + 2..];
     }
     out.push_str(rest);
     out
@@ -970,6 +1185,7 @@ mod tests {
                 bold: false,
                 italic: false,
                 align: Align::Left,
+                ..Default::default()
             },
             page,
         }
@@ -997,6 +1213,49 @@ mod tests {
             "serialization is deterministic"
         );
         t.validate().unwrap();
+    }
+
+    #[test]
+    fn frame_padding_counts_against_the_child_bounds() {
+        let t = Template {
+            format: Format::Scene,
+            html: None,
+            media: Media::Label {
+                width_mm: 50.0,
+                height_mm: 30.0,
+            },
+            fields: vec![],
+            elements: vec![Element::Frame {
+                at: At {
+                    x_mm: 0.0,
+                    y_mm: 0.0,
+                },
+                size: Size {
+                    w_mm: 30.0,
+                    h_mm: 20.0,
+                },
+                border_mm: 0.0,
+                padding_mm: 2.0,
+                children: vec![Element::Rect {
+                    at: At {
+                        x_mm: 27.0,
+                        y_mm: 0.0,
+                    },
+                    size: Size {
+                        w_mm: 4.0,
+                        h_mm: 4.0,
+                    },
+                    fill: false,
+                    page: Placement::default(),
+                }],
+                page: Placement::default(),
+            }],
+            fonts: vec![],
+        };
+        assert!(
+            t.validate().is_err(),
+            "2mm padding + 31mm child > 30mm frame"
+        );
     }
 
     #[test]
@@ -1239,6 +1498,7 @@ mod tests {
                 h_mm: 2.0,
             },
             border_mm: 0.0,
+            padding_mm: 0.0,
             children: vec![],
             page: Placement::default(),
         };
@@ -1253,6 +1513,7 @@ mod tests {
                     h_mm: 4.0,
                 },
                 border_mm: 0.0,
+                padding_mm: 0.0,
                 children: vec![el],
                 page: Placement::default(),
             };
@@ -1298,6 +1559,7 @@ mod tests {
                     h_mm: 20.0,
                 },
                 border_mm: border,
+                padding_mm: 0.0,
                 children: vec![],
                 page: Placement::default(),
             })
@@ -1325,6 +1587,7 @@ mod tests {
                 h_mm: 30.0,
             },
             border_mm: 0.5,
+            padding_mm: 0.0,
             children: vec![Element::Group {
                 at: At {
                     x_mm: 0.0,
@@ -1353,6 +1616,7 @@ mod tests {
                 h_mm: 12.0,
             },
             border_mm: 0.5,
+            padding_mm: 0.0,
             children: vec![text_xy(2.0, 2.0, "stamped", Placement::First)],
             page: Placement::default(),
         });
@@ -1383,6 +1647,7 @@ mod tests {
                 h_mm: 20.0,
             },
             border_mm: 0.5,
+            padding_mm: 0.0,
             // The helper text is 50 mm wide: 10 + 50 = 60, past the
             // frame's 30 mm.
             children: vec![text_xy(10.0, 2.0, "too wide", Placement::default())],
@@ -1406,6 +1671,7 @@ mod tests {
                 h_mm: 12.0,
             },
             border_mm: 0.3,
+            padding_mm: 0.0,
             children: vec![Element::Frame {
                 at: At {
                     x_mm: 2.0,
@@ -1416,6 +1682,7 @@ mod tests {
                     h_mm: 8.0,
                 },
                 border_mm: 0.15,
+                padding_mm: 0.0,
                 children: vec![Element::Text {
                     at: At {
                         x_mm: 2.0,
@@ -1432,6 +1699,7 @@ mod tests {
                         bold: false,
                         italic: false,
                         align: Align::Left,
+                        ..Default::default()
                     },
                     page: Placement::default(),
                 }],
@@ -1513,6 +1781,7 @@ mod tests {
                         h_mm: 12.0,
                     },
                     border_mm: 0.3,
+                    padding_mm: 0.0,
                     children: vec![Element::Text {
                         at: At {
                             x_mm: 2.0,
@@ -1529,6 +1798,7 @@ mod tests {
                             bold: false,
                             italic: false,
                             align: Align::Left,
+                            ..Default::default()
                         },
                         page: Placement::default(),
                     }],
@@ -1655,5 +1925,77 @@ mod tests {
         // binding — the same text `binding_names` sees.
         let tricky = "{{ a }} {{x1}} {{{{title}}}}";
         assert_eq!(substitute(tricky, record), "{{ a }}  {{INVOICE 1042}}");
+    }
+
+    /// The families text elements name come back once each (case
+    /// ignored), through frames and groups, in first-seen order.
+    #[test]
+    fn a_templates_font_families_are_listed_once_through_nesting() {
+        let json = r#"{
+            "media": {"kind": "label", "width_mm": 50.0, "height_mm": 30.0},
+            "elements": [
+                {"type": "text", "at": {"x_mm": 0, "y_mm": 0}, "size": {"w_mm": 20, "h_mm": 5},
+                 "content": "a", "style": {"size_mm": 3, "font": "Brand Sans"}},
+                {"type": "text", "at": {"x_mm": 0, "y_mm": 6}, "size": {"w_mm": 20, "h_mm": 5},
+                 "content": "b", "style": {"size_mm": 3}},
+                {"type": "frame", "at": {"x_mm": 0, "y_mm": 12}, "size": {"w_mm": 40, "h_mm": 10},
+                 "border_mm": 0.0, "children": [
+                    {"type": "text", "at": {"x_mm": 0, "y_mm": 0}, "size": {"w_mm": 20, "h_mm": 5},
+                     "content": "c", "style": {"size_mm": 3, "font": " brand sans "}},
+                    {"type": "text", "at": {"x_mm": 0, "y_mm": 5}, "size": {"w_mm": 20, "h_mm": 5},
+                     "content": "d", "style": {"size_mm": 3, "font": "Display"}}
+                 ]},
+                {"type": "group", "at": {"x_mm": 0, "y_mm": 24}, "w_mm": 20.0,
+                 "item_gap_mm": 1.0, "bind": "rows", "items": [
+                    {"type": "text", "at": {"x_mm": 0, "y_mm": 0}, "size": {"w_mm": 20, "h_mm": 5},
+                     "content": "e", "style": {"size_mm": 3, "font": "Rows Font"}}
+                 ]}
+            ]
+        }"#;
+        let t = Template::from_json(json).unwrap();
+        assert_eq!(t.font_families(), ["Brand Sans", "Display", "Rows Font"]);
+    }
+}
+
+#[cfg(test)]
+mod binding_tests {
+    use super::*;
+    use crate::records::Records;
+
+    #[test]
+    fn nested_paths_helpers_and_each_blocks_render() {
+        let records = Records::from_json(
+            r#"{"customer":{"name":"Aiko"},"price":18.5,"items":[{"name":"Bolt"},{"name":"Nut"}]}"#,
+        )
+        .unwrap();
+        let record = &records.0[0];
+        assert_eq!(substitute("{{customer.name}}", record), "Aiko");
+        assert_eq!(substitute("{{upper customer.name}}", record), "AIKO");
+        assert_eq!(substitute("{{currency price}}", record), "$18.50");
+        assert_eq!(substitute("{{number price 1}}", record), "18.5");
+        assert_eq!(
+            substitute(r#"{{date "2026-01-02T03:04:05Z" "time"}}"#, record),
+            chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")
+                .unwrap()
+                .with_timezone(&chrono::Local)
+                .format("%H:%M")
+                .to_string()
+        );
+        assert_eq!(
+            substitute("{{#each items}}{{name}};{{/each}}", record),
+            "Bolt;Nut;"
+        );
+        assert_eq!(substitute("{{missing}}", record), "");
+        let nested = Records::from_json(
+            r#"{"rows":[{"items":[{"name":"Bolt"}]},{"items":[{"name":"Nut"}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            substitute(
+                "{{#each rows}}{{#each items}}{{name}}{{/each}};{{/each}}",
+                &nested.0[0],
+            ),
+            "Bolt;Nut;"
+        );
     }
 }
