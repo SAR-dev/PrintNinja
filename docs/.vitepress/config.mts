@@ -6,6 +6,46 @@ import { withMermaid } from "vitepress-plugin-mermaid";
 // Fastify server both serve the same static pages.
 const outDir = fileURLToPath(new URL("../../server/public/docs", import.meta.url));
 
+// Greyscale-only syntax theme: tokens are told apart by weight and tone,
+// never by hue, so code blocks match the black and white design.
+const monoTheme = {
+  name: "printninja-mono",
+  type: "light" as const,
+  colors: {
+    "editor.background": "#fafafa",
+    "editor.foreground": "#171717",
+  },
+  tokenColors: [
+    { scope: ["comment", "punctuation.definition.comment"], settings: { foreground: "#8f8f8f", fontStyle: "italic" } },
+    { scope: ["keyword", "storage", "keyword.control", "keyword.operator.new", "constant.language"], settings: { foreground: "#000000", fontStyle: "bold" } },
+    { scope: ["string", "string.quoted", "markup.inline.raw"], settings: { foreground: "#6b6b6b" } },
+    { scope: ["constant.numeric", "constant.character", "support.constant"], settings: { foreground: "#4d4d4d" } },
+    { scope: ["entity.name.function", "support.function", "entity.name.type", "entity.name.class", "support.type", "support.class"], settings: { foreground: "#000000" } },
+    { scope: ["variable", "variable.parameter", "meta.object-literal.key", "entity.name.tag", "entity.other.attribute-name"], settings: { foreground: "#171717" } },
+    { scope: ["punctuation", "meta.brace", "keyword.operator"], settings: { foreground: "#8f8f8f" } },
+    { scope: ["markup.heading", "markup.bold"], settings: { foreground: "#000000", fontStyle: "bold" } },
+  ],
+};
+
+// The Markdown sources use emoji as section markers. For this black and white
+// site they are dropped from rendered prose (headings, lists, bold lead-ins).
+// The source files are untouched; code and inline code are never altered.
+// Set STRIP_EMOJI to false to bring them back.
+const STRIP_EMOJI = true;
+const EMOJI = /[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{20E3}\u{1F3FB}-\u{1F3FF}]+\s*/gu;
+
+function stripEmojiPlugin(md: { core: { ruler: { after: (a: string, b: string, fn: (state: any) => void) => void } } }) {
+  md.core.ruler.after("inline", "strip-emoji", (state) => {
+    for (const block of state.tokens) {
+      if (block.type !== "inline") continue;
+      for (const child of block.children ?? []) {
+        if (child.type === "text") child.content = child.content.replace(EMOJI, "");
+      }
+      block.content = block.content.replace(EMOJI, "");
+    }
+  });
+}
+
 const enSidebar = [
   {
     text: "For everyone",
@@ -105,17 +145,35 @@ export default withMermaid(
     description: "PrintNinja documentation — English and 日本語",
     appearance: false, // light-only, monochrome design
     lastUpdated: false,
-    head: [["link", { rel: "icon", type: "image/svg+xml", href: "/app-icon-mono.svg" }]],
+    head: [
+      ["link", { rel: "icon", type: "image/svg+xml", href: "/app-icon-mono.svg" }],
+      ["meta", { name: "theme-color", content: "#ffffff" }],
+    ],
+    markdown: {
+      theme: monoTheme,
+      config: (md) => {
+        if (STRIP_EMOJI) stripEmojiPlugin(md);
+      },
+    },
+    themeConfig: {
+      logo: "/app-icon-mono.svg",
+      siteTitle: "PrintNinja",
+    },
     mermaid: {
       theme: "base",
+      // SVG text labels: HTML labels were measured in one font and drawn in
+      // another, which clipped the second line of long node labels.
+      htmlLabels: false,
+      flowchart: { htmlLabels: false, useMaxWidth: true, padding: 12 },
       themeVariables: {
         background: "#ffffff",
         primaryColor: "#ffffff",
         primaryTextColor: "#111111",
         primaryBorderColor: "#111111",
-        lineColor: "#555555",
-        secondaryColor: "#f0f0f0",
-        tertiaryColor: "#f7f7f7",
+        lineColor: "#6b6b6b",
+        secondaryColor: "#f2f2f2",
+        tertiaryColor: "#fafafa",
+        fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif',
         fontSize: "14px",
       },
     },
