@@ -659,3 +659,59 @@ html {
     grid-template-columns: 1fr;
   }
 }
+
+/* -------------------------------------------------- Language switcher */
+
+/* The landing page uses a segmented EN / 日本語 pill; use the same here
+   instead of VitePress's default language flyouts. */
+.VPNavBarTranslations,
+.VPNavScreenTranslations {
+  display: none !important;
+}
+
+.pn-langs {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--pn-gray-300);
+  border-radius: 999px;
+  padding: 3px;
+  background: #ffffff;
+}
+
+.pn-langs a {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--pn-gray-700);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.pn-langs a:hover {
+  color: #000000;
+}
+
+.pn-langs a.active {
+  background: #111111;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+@media (min-width: 768px) {
+  .pn-langs-screen {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .VPNavBar .pn-langs {
+    display: none;
+  }
+  .pn-langs-screen {
+    margin: 28px 24px 8px;
+  }
+}
