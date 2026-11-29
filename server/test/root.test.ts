@@ -38,7 +38,7 @@ describe("GET /", () => {
     expect(html).not.toContain("<script src=");
 
     // The same app icon the desktop frontend uses, not a hand-drawn stand-in.
-    expect(html).toContain('src="/app-icon-mono.svg"');
+    expect(html).toContain('src="/app-icon.svg"');
     expect(html).not.toContain("prefers-color-scheme");
   });
 

@@ -146,7 +146,7 @@ export default withMermaid(
     appearance: false, // light-only, monochrome design
     lastUpdated: false,
     head: [
-      ["link", { rel: "icon", type: "image/svg+xml", href: "/app-icon-mono.svg" }],
+      ["link", { rel: "icon", type: "image/svg+xml", href: "/app-icon.svg" }],
       ["meta", { name: "theme-color", content: "#ffffff" }],
     ],
     markdown: {
@@ -156,7 +156,7 @@ export default withMermaid(
       },
     },
     themeConfig: {
-      logo: "/app-icon-mono.svg",
+      logo: "/app-icon.svg",
       siteTitle: "PrintNinja",
     },
     mermaid: {

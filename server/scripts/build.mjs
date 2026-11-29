@@ -3,7 +3,7 @@
 // (or true/yes) to build only the TypeScript service, e.g. for a fast local
 // iteration that does not need the static guides.
 //
-//   pnpm build                       # docs + icon + TypeScript
+//   pnpm build                       # docs + TypeScript
 //   SKIP_DOCS_BUILD=1 pnpm build     # TypeScript only
 
 import { spawnSync } from "node:child_process";
@@ -28,9 +28,8 @@ const skip = ["1", "true", "yes"].includes(
 
 if (!skip) {
   run("pnpm", ["docs:build"]);
-  run("node", ["scripts/make-mono-icon.mjs"]);
 } else {
-  console.log("SKIP_DOCS_BUILD: skipping docs and icon generation");
+  console.log("SKIP_DOCS_BUILD: skipping docs generation");
 }
 
 run("tsc", ["-p", "tsconfig.build.json"]);
