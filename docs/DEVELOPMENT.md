@@ -142,7 +142,9 @@ pnpm --filter server dev          # builds docs, then starts the local service
 
 `pnpm --filter server build` (and therefore the Vercel build command) runs
 the docs build too, so the deployed site is always generated from the
-current Markdown. The OpenAPI UI lives at `/api-docs`.
+current Markdown. Set `SKIP_DOCS_BUILD=1` to build only the TypeScript
+service when you do not need the guides; `/docs` then answers 404 locally.
+The OpenAPI UI lives at `/api-docs`.
 
 ## Release
 

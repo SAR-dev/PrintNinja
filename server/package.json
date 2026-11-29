@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm docs:build && tsx watch --env-file-if-exists=.env src/server.ts",
-    "build": "pnpm docs:build && node scripts/make-mono-icon.mjs && tsc -p tsconfig.build.json && cp src/infra/db/generated/package.json dist/infra/db/generated/package.json",
+    "build": "node scripts/build.mjs",
     "docs:build": "vitepress build ../docs",
     "typecheck": "tsc --noEmit",
     "arch": "depcruise --config .dependency-cruiser.mjs src",
@@ -22,7 +22,8 @@
     "db:seed": "tsx scripts/seed-dev.ts",
     "db:generate": "node --env-file-if-exists=.env ./node_modules/prisma/build/index.js generate",
     "db:validate": "node --env-file-if-exists=.env ./node_modules/prisma/build/index.js validate",
-    "db:import": "tsx scripts/import-v1.ts"
+    "db:import": "tsx scripts/import-v1.ts",
+    "build:ts": "tsc -p tsconfig.build.json && cp src/infra/db/generated/package.json dist/infra/db/generated/package.json"
   },
   "dependencies": {
     "@fastify/cors": "11.3.1",
