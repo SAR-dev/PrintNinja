@@ -45,6 +45,10 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+### Fixed
+
+- **Switching labels no longer crashes the canvas.** Labels whose frames hold a different number of elements now render correctly.
+
 ## [2026.1130.4] - 2026-11-30
 
 ### Fixed
