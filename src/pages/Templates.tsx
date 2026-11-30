@@ -1045,36 +1045,32 @@ export function TemplatesPage() {
           <Upload className="h-4 w-4" aria-hidden="true" />
           {t("templates.import_label")}
         </Button>
-        {/* New templates are created in the Designer (PLAN §6, D4); the
-            dropdown picks the track and deep-links to its create dialog. */}
-        {!isPhone && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button>
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                {t("templates.new")}
-                <ChevronDown
-                  className="h-4 w-4 opacity-50"
-                  aria-hidden="true"
-                />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => navigate("/?new=scene")}>
-                <Sticker className="h-4 w-4" aria-hidden="true" />
-                {t("templates.new_label")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => navigate("/?new=document")}>
-                <FileText className="h-4 w-4" aria-hidden="true" />
-                {t("templates.new_document")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+        {/* New templates are created in the Designer: the dropdown picks
+            the track and deep-links to its create dialog. Available on
+            phones too, so a template can start where you are. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t("templates.new")}
+              <ChevronDown className="h-4 w-4 opacity-50" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => navigate("/?new=scene")}>
+              <Sticker className="h-4 w-4" aria-hidden="true" />
+              {t("templates.new_label")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate("/?new=document")}>
+              <FileText className="h-4 w-4" aria-hidden="true" />
+              {t("templates.new_document")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <RefreshButton />
       </PageHeader>
 
-      {/* Phones view and print templates; the PC edits them (PLAN §6, D4). */}
+      {/* Phones can create and do small edits; bigger edits stay on a PC. */}
       {isPhone && (
         <InfoNotice id="templates.viewer_notice">
           {t("designer.viewer_notice")}
