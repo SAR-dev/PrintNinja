@@ -45,6 +45,10 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+### Added
+
+- **Create templates on your phone.** Tap **Templates → New** to start a label or document template right on the phone, without going back to a computer.
+
 ## [2026.1130.1] - 2026-11-30
 
 ### Added
