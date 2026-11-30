@@ -279,9 +279,21 @@ function AppContent() {
         if (!cancelled) setChecking(false);
       }
     })();
-    // Also handle case where invoke never resolves (web mode) — fallback after 500ms
+    // Also handle case where invoke never resolves (web mode) — fall back
+    // to the localStorage flag so a completed user is not shown onboarding.
     const timer = setTimeout(() => {
-      if (!cancelled) setChecking(false);
+      if (cancelled) return;
+      setOnboardingComplete((value) => {
+        if (value !== null) return value;
+        try {
+          return (
+            localStorage.getItem("printninja-onboarding-complete") === "true"
+          );
+        } catch {
+          return false;
+        }
+      });
+      setChecking(false);
     }, 600);
     return () => {
       cancelled = true;
@@ -295,7 +307,9 @@ function AppContent() {
   // Settings), and it returns to where the person came from.
 
   const handleOnboardingComplete = async (destination?: string) => {
-    localStorage.setItem("printninja-onboarding-complete", "true");
+    try {
+      localStorage.setItem("printninja-onboarding-complete", "true");
+    } catch {}
     try {
       await agent("set_setting", {
         key: "onboarding_done",

@@ -155,6 +155,27 @@ describe("sync scheduler", () => {
     }
   });
 
+  it("can be restarted after stop() and still broadcasts", async () => {
+    let pulls = 0;
+    const onPulled = () => {
+      pulls += 1;
+    };
+    window.addEventListener("sync:pulled", onPulled);
+    try {
+      const { scheduler } = setup();
+      scheduler.start();
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.waitFor(() => expect(pulls).toBeGreaterThan(0));
+      scheduler.stop();
+      scheduler.start();
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.waitFor(() => expect(pulls).toBeGreaterThan(1));
+      scheduler.stop();
+    } finally {
+      window.removeEventListener("sync:pulled", onPulled);
+    }
+  });
+
   it("never runs two refreshes at once", async () => {
     let concurrent = 0;
     let maxConcurrent = 0;

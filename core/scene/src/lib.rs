@@ -734,29 +734,51 @@ fn element_name(el: &Element) -> String {
 // ─────────────────────────────────────────────────────────────────────
 // Bindings
 
-/// The data bindings `{{name}}` in a string, in order of first use.
-/// A name is `[A-Za-z_][A-Za-z0-9_]*`; anything else between the
-/// braces is not a binding and is left for the renderer to draw as-is.
+/// A dotted field path: `[A-Za-z_][A-Za-z0-9_.]*`.
+fn is_field_path(s: &str) -> bool {
+    let mut chars = s.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+}
+
+/// The data fields a string binds, in order of first use. Helper names
+/// are not fields: `{{upper name}}` binds `name`, not `upper`. This must
+/// agree with the frontend's `bindingNames` and with `substitute`.
 pub fn binding_names(s: &str) -> Vec<String> {
-    let mut names = Vec::new();
+    const HELPERS: &[&str] = &[
+        "currency", "date", "upper", "lower", "number", "padLeft", "barcode", "qrcode",
+    ];
+    let mut names: Vec<String> = Vec::new();
+    let mut push = |name: &str| {
+        if !name.is_empty() && !names.iter().any(|n| n == name) {
+            names.push(name.to_string());
+        }
+    };
     let mut rest = s;
     while let Some(open) = rest.find("{{") {
         let after = &rest[open + 2..];
-        let name: String = after
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect();
-        if !name.is_empty()
-            && name
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            && after.get(name.len()..name.len() + 2) == Some("}}")
-            && !names.contains(&name)
-        {
-            names.push(name);
+        let Some(end) = after.find("}}") else {
+            rest = after;
+            continue;
+        };
+        let expr = after[..end].trim();
+        if let Some(field) = expr.strip_prefix("#each ") {
+            let field = field.trim();
+            if is_field_path(field) {
+                push(field);
+            }
+        } else if !expr.starts_with('/') {
+            let mut tokens = expr.split_whitespace();
+            let first = tokens.next().unwrap_or("");
+            if HELPERS.contains(&first) {
+                if let Some(arg) = tokens.find(|t| is_field_path(t)) {
+                    push(arg);
+                }
+            } else if is_field_path(expr) {
+                push(expr);
+            }
         }
-        rest = after;
+        rest = &after[end + 2..];
     }
     names
 }
@@ -1816,6 +1838,10 @@ mod tests {
         assert_eq!(
             binding_names("{{a}} {{b}} {{a}} {{1x}} {{ a }} {{ok_2}}"),
             vec!["a".to_string(), "b".to_string(), "ok_2".to_string()]
+        );
+        assert_eq!(
+            binding_names("{{customer.name}} {{upper customer.city}} {{#each items}}"),
+            vec!["customer.name", "customer.city", "items"]
         );
         assert!(binding_names("no bindings here").is_empty());
         assert_eq!(binding_names("{{a"), vec![] as Vec<String>);

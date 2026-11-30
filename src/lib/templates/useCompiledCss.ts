@@ -13,7 +13,10 @@ export function useCompiledCss(html: string): string {
   useEffect(() => {
     let cancelled = false;
     compileTemplateCss(html).then((r) => {
-      if (!cancelled && r.key) setCss(r.css);
+      if (cancelled) return;
+      // An empty key means the compile failed: fall back to the shared
+      // bundle instead of keeping a stylesheet from another template.
+      setCss(r.key ? r.css : "");
     });
     return () => {
       cancelled = true;

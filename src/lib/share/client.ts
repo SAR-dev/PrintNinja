@@ -787,7 +787,9 @@ export interface DownloadedFontFile {
   sha256: string;
 }
 
-/** Download font bytes; the ETag carries the SHA-256. Verifies the hash. */
+/** Download font bytes. The ETag carries the SHA-256; when the server
+ * supplies one it is checked, otherwise the computed digest is returned
+ * unverified (some proxies strip ETags). */
 export async function downloadRemoteFontFile(
   id: string,
 ): Promise<DownloadedFontFile> {
