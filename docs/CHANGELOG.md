@@ -45,6 +45,10 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+### Fixed
+
+- **Barcode and QR previews no longer crash when a value cannot be encoded.** The failure message now renders without breaking the canvas.
+
 ## [2026.1130.5] - 2026-11-30
 
 ### Fixed
