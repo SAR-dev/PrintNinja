@@ -1950,6 +1950,7 @@ const ja: Translation = {
       "要素を選ぶと、ここで文字やバーコードの値を変更できます。それ以外の編集は PC で行ってください。",
     phone_edit_value: "値",
     phone_edit_no_value: "この要素はスマホでは編集できません。",
+    phone_edit_pick: "上の要素を選ぶと値を編集できます。",
     sym_2d: "この 2 次元コードは変換できる値が必要です",
     sym_empty: "(空)",
     sym_encoding: "エンコード中…",

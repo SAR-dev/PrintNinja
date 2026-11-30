@@ -134,6 +134,14 @@ const ROUTES = [
   { name: "templates", path: "/templates" },
   { name: "designer", path: "/template/1" },
   { name: "label-designer", path: "/template/5" },
+  // Phone-only edits: deep links open the section directly so the shots
+  // show the small editing surfaces without extra clicks.
+  { name: "designer-code", path: "/template/1?section=code", phoneOnly: true },
+  {
+    name: "label-designer-edit",
+    path: "/template/5?section=edit&element=0",
+    phoneOnly: true,
+  },
   { name: "printers", path: "/printers" },
   { name: "history", path: "/history" },
   { name: "automation", path: "/automation" },
@@ -454,7 +462,7 @@ async function main() {
                 await page.close();
               }
             };
-            const queue = [...routes];
+            const queue = routes.filter((route) => !route.phoneOnly || def.android);
             // Guest pages set a localStorage flag shared by this whole
             // context. Capture the sign-in shot first, before any guest
             // page can write it and silently skip the gate.

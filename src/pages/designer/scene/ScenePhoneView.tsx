@@ -62,10 +62,29 @@ export function ScenePhoneView({
   readOnly,
 }: Props) {
   const { t } = useTranslation();
-  const [section, setSection] = useState<Section>("preview");
+  const [section, setSection] = useState<Section>(() => {
+    const requested = new URLSearchParams(window.location.search).get(
+      "section",
+    );
+    const sections: Section[] = ["preview", "sample", "edit", "readme"];
+    return sections.find((s) => s === requested) ?? "preview";
+  });
+  // `?element=N` preselects a top-level element (deep links/screenshots).
+  const [localSelection, setLocalSelection] = useState<Selection | null>(() => {
+    const raw = new URLSearchParams(window.location.search).get("element");
+    const index = raw === null ? NaN : Number(raw);
+    return Number.isInteger(index) && index >= 0 ? { path: [index] } : null;
+  });
+  const activeSelection = selection ?? localSelection;
+  const select = (next: Selection | null) => {
+    setLocalSelection(next);
+    onSelect?.(next);
+  };
   const record = useMemo(() => firstRecordOf(sampleJson), [sampleJson]);
   const { w, h } = pageDims(template.media);
-  const selected = selection ? getAt(template, selection.path) : undefined;
+  const selected = activeSelection
+    ? getAt(template, activeSelection.path)
+    : undefined;
   const canEdit = !!onUpdateSelected && !readOnly;
   const setSelectedValue = (value: string) => {
     if (!onUpdateSelected) return;
@@ -149,11 +168,12 @@ export function ScenePhoneView({
                     key={i}
                     type="button"
                     className={`w-full rounded-md border px-3 py-2 text-left text-sm ${
-                      selection?.path.length === 1 && selection.path[0] === i
+                      activeSelection?.path.length === 1 &&
+                      activeSelection.path[0] === i
                         ? "border-foreground bg-accent"
                         : "border-border"
                     }`}
-                    onClick={() => onSelect?.({ path: [i] })}
+                    onClick={() => select({ path: [i] })}
                   >
                     {elementLabel(el)}
                   </button>
@@ -194,7 +214,9 @@ export function ScenePhoneView({
             </Card>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {t("scene.phone_edit_no_value")}
+              {selected
+                ? t("scene.phone_edit_no_value")
+                : t("scene.phone_edit_pick")}
             </p>
           )}
           <div className="sticky bottom-0 z-10 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur">

@@ -1910,6 +1910,7 @@ const en = {
       "Pick an element, then change its text or barcode value here. Other edits stay on a computer.",
     phone_edit_value: "Value",
     phone_edit_no_value: "This element has no editable value on a phone.",
+    phone_edit_pick: "Pick an element above to edit its value.",
     sym_2d: "This 2-D symbol needs a value it can encode",
     sym_empty: "(empty)",
     sym_encoding: "Encoding…",

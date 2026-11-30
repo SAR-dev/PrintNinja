@@ -57,7 +57,21 @@ export interface PhoneDesignerViewerProps {
  */
 export function PhoneDesignerViewer(props: PhoneDesignerViewerProps) {
   const { t } = useTranslation();
-  const [section, setSection] = useState<ViewerSection>("preview");
+  // A `?section=` query opens a section directly (handy for deep links
+  // and screenshots); unknown values fall back to the preview.
+  const [section, setSection] = useState<ViewerSection>(() => {
+    const requested = new URLSearchParams(window.location.search).get(
+      "section",
+    );
+    const sections: ViewerSection[] = [
+      "preview",
+      "sample",
+      "readme",
+      "code",
+      "details",
+    ];
+    return sections.find((s) => s === requested) ?? "preview";
+  });
 
   // One pass of the renderer at the design's own size: the preview is the
   // design, not a print sheet, so paper equals design and margins are zero.
