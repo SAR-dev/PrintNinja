@@ -45,6 +45,10 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+### Added
+
+- **See your sample values on a phone.** The label preview now switches between filled sample data and the raw template fields, so you can see what each value fills in.
+
 ## [2026.1130.2] - 2026-11-30
 
 ### Added
