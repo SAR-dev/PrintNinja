@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { agent } from "@/lib/agent/commands";
 import type { SymbolEncoding } from "@/lib/agent/types";
@@ -372,7 +373,13 @@ function GroupGlyph({
           key={i}
           transform={`translate(${x * scale}, ${(y + top + 4) * scale})`}
         >
-          {glyph(item, { scale, record, showSample, dpi })}
+          <Glyph
+            el={item}
+            scale={scale}
+            record={record}
+            showSample={showSample}
+            dpi={dpi}
+          />
         </g>
       ))}
     </g>
@@ -420,9 +427,24 @@ function wrapText(
   return lines.length > 0 ? lines : [""];
 }
 
-/** The static drawing of one element (no selection chrome). */
-function glyph(el: Element, { scale, record, showSample, dpi }: GlyphArgs) {
-  const { t } = useTranslation();
+/** The static drawing of one element (no selection chrome). A component,
+ * not a function called per element: it uses a hook, and a hook count
+ * that follows the element count crashes React when the list changes. */
+function Glyph({
+  el,
+  scale,
+  record,
+  showSample,
+  dpi,
+}: GlyphArgs & { el: Element }) {
+  return glyphNode(el, { scale, record, showSample, dpi }, useTranslation().t);
+}
+
+function glyphNode(
+  el: Element,
+  { scale, record, showSample, dpi }: GlyphArgs,
+  t: TFunction,
+) {
   const [x, y, w, h] = boundsMm(el);
   switch (el.type) {
     case "text": {
@@ -625,7 +647,15 @@ function FrameGlyph({
               beginResize={beginResize}
             />
           ) : (
-            <g key={i}>{glyph(child, { scale, record, showSample, dpi })}</g>
+            <g key={i}>
+              <Glyph
+                el={child}
+                scale={scale}
+                record={record}
+                showSample={showSample}
+                dpi={dpi}
+              />
+            </g>
           ),
         )}
       </g>
@@ -700,7 +730,7 @@ function ElementNode({
           dpi={dpi}
         />
       ) : (
-        glyph(el, glyphArgs)
+        <Glyph el={el} {...glyphArgs} />
       )}
       {isSelected && (
         <rect
