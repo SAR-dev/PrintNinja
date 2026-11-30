@@ -337,14 +337,12 @@ fn no_sandbox_args(args: &[String]) -> Vec<String> {
 }
 
 /// Whether this failure is Chromium refusing to start its sandbox:
-/// the plain refusal as root, an AppArmor-locked runner, or a crash
-/// before an exit code exists. The app's persistent renderer retries
-/// on the same conditions (`run_chromium` in `src-tauri`).
+/// the plain refusal as root or an AppArmor-locked runner. A signal
+/// death (SIGSEGV/OOM-kill) is a genuine crash, not a sandbox refusal:
+/// retrying it unsandboxed would hide the failure and drop the sandbox.
 #[cfg(target_os = "linux")]
-fn sandbox_unavailable(status: &std::process::ExitStatus, stderr: &str) -> bool {
-    status.code().is_none()
-        || stderr.contains("Running as root without --no-sandbox")
-        || stderr.contains("No usable sandbox")
+fn sandbox_unavailable(_status: &std::process::ExitStatus, stderr: &str) -> bool {
+    stderr.contains("Running as root without --no-sandbox") || stderr.contains("No usable sandbox")
 }
 
 #[cfg(not(target_os = "linux"))]

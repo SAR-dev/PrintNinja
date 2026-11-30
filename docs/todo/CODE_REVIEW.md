@@ -13,7 +13,8 @@ Severity: **P0** = can lose data, print wrong output, or break a core flow; **P1
 - **Recheck pass**: aligned Rust `binding_names` with the TS parser and the runtime substitution (R-01 follow-up); fixed F-02, F-03, F-05, F-08 and F-10, and clarified F-07's hash behaviour in its docstring.
 - **Second recheck pass**: S-04/S-05 (ETag includes changeSeq; `If-None-Match` allowed cross-origin), F-04 (cancelled template metadata fetch), F-06 (no fake success when server creation fails), F-11 (visibility toggle errors handled).
 - **Fourth pass**: R-06 (atomic invite redemption + concurrent test), R-07 (capped callback body and UTF-8-safe log host), R-11 (hostname resolution for raw TCP), R-14 (single-label hosts no longer "private"), S-06 (stale metadata edits no longer silently replayed), S-10 (more remote-reference carriers blocked), S-12 (cleanup uses the injected clock).
-- Still open: R-05, R-08…R-10, R-12…R-16, S-03, S-07…S-09, S-11, S-13, remaining F/P2/P3 items.
+- **Fifth pass**: R-13 (signal deaths no longer downgrade the browser sandbox), R-15 (no dead `tls/` directory), R-16 (accurate FontSet docs), S-07 (unsave tombstones even when the template is gone), S-11 (duplicate printer profiles map to a validation error, not a 428 loop), F-09 (service URL normalised to origin), T-20 (docs index generated from README instead of duplicated).
+- Still open: R-05, R-08…R-10, R-12, R-14-done, S-03, S-08/S-09/S-13, remaining F/P2/P3 items.
 
 > This is a working backlog, not a verdict. Each finding lists the evidence; confirm the current line numbers before editing, since the tree is moving.
 

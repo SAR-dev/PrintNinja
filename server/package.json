@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "pnpm docs:build && tsx watch --env-file-if-exists=.env src/server.ts",
     "build": "node scripts/build.mjs",
-    "docs:build": "vitepress build ../docs",
+    "docs:build": "node scripts/sync-docs-index.mjs && vitepress build ../docs",
     "typecheck": "tsc --noEmit",
     "arch": "depcruise --config .dependency-cruiser.mjs src",
     "test": "vitest run",

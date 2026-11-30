@@ -232,6 +232,32 @@ for (const name of ["fake", "prisma"] as const) {
       ).toEqual(["own"]);
     });
 
+    it("tombstones a saved mirror even after the template is deleted", async () => {
+      const saver = await be.createUser(
+        `sync-deleted-${randomUUID().slice(0, 8)}`,
+      );
+      const tpl = await be.createTemplate(owner, "gone");
+      await be.templates.setPublished(tpl.id, new Date());
+      await be.saved.save(saver, tpl.id);
+      const first = await be.sync.readSince(
+        saver,
+        { cursor: 0n, limit: 100, types: ["template"] },
+        8 * 1024 * 1024,
+      );
+      expect(first.changes).toHaveLength(1);
+
+      await be.templates.deleteWithTombstone(tpl.id);
+      await be.saved.unsave(saver, tpl.id);
+      const after = await be.sync.readSince(
+        saver,
+        { cursor: first.nextCursor, limit: 100, types: ["template"] },
+        8 * 1024 * 1024,
+      );
+      expect(after.changes).toEqual([
+        expect.objectContaining({ entity: "template", entityKey: tpl.id }),
+      ]);
+    });
+
     it("re-emits mirrors on author edits and tombstones on unsave", async () => {
       const saver = await be.createUser(
         `sync-saver-${randomUUID().slice(0, 8)}`,

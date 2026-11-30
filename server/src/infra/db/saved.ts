@@ -80,7 +80,10 @@ export function createSavedRepository(db: DbClient): SavedRepository {
           where: { id: templateId },
           select: { ownerId: true },
         });
-        if (template && template.ownerId === userId) {
+        // A deleted/unpublished template has no row here, but the
+        // mirror on other PCs still needs a tombstone — otherwise it
+        // survives forever. Only the saver's *own* template is exempt.
+        if (template?.ownerId === userId) {
           return;
         }
         const seq = await bumpSeq(tx, userId);

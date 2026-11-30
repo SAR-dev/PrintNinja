@@ -122,8 +122,7 @@ fn load_cert(dir: &Path, lan_ip: &str) -> Option<CertPair> {
 
 fn generate_and_store(dir: &Path, lan_ip: &str) -> Result<CertPair, String> {
     let pair = generate(lan_ip)?;
-    let tls_dir = dir.join("tls");
-    std::fs::create_dir_all(&tls_dir).map_err(|e| format!("cannot create cert directory: {e}"))?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("cannot create cert directory: {e}"))?;
     // Write key before cert: a crash in between leaves "no cert"
     // (which regenerates) rather than "cert without key".
     std::fs::write(meta_file(dir, lan_ip), &pair.not_after_rfc3339)
