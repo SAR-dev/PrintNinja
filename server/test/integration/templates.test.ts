@@ -806,7 +806,7 @@ describe("v2 endpoint contracts", () => {
     });
     expect(first.statusCode).toBe(200);
     const etag = first.headers.etag as string;
-    expect(etag).toBe('"1"');
+    expect(etag).toMatch(/^"1-\d+"$/);
 
     const cached = await app.inject({
       method: "GET",
@@ -817,9 +817,23 @@ describe("v2 endpoint contracts", () => {
     const changed = await app.inject({
       method: "GET",
       url: `/v2/templates/${id}`,
-      headers: { "if-none-match": '"2"' },
+      headers: { "if-none-match": '"2-0"' },
     });
     expect(changed.statusCode).toBe(200);
+
+    // Visibility changes bump changeSeq but not revision; the ETag must
+    // still invalidate so a conditional client sees the new state.
+    await app.inject({
+      method: "POST",
+      url: `/v2/templates/${id}/unpublish`,
+      headers: headers(token),
+    });
+    const afterMeta = await app.inject({
+      method: "GET",
+      url: `/v2/templates/${id}`,
+      headers: headers(token),
+    });
+    expect(afterMeta.headers.etag).not.toBe(etag);
   });
 
   it("rejects remote references with the part and the snippet", async () => {

@@ -105,6 +105,9 @@ export function useDesignerDocument(
   // nothing is open yet, so the list load may open the first template.
   const currentTemplateDbIdRef = useRef(currentTemplateDbId);
   currentTemplateDbIdRef.current = currentTemplateDbId;
+  // Switching templates quickly must not let an older metadata fetch
+  // overwrite the newer template's readme and publish state.
+  const loadSeq = useRef(0);
 
   const loadTemplate = (tpl: {
     id: number;
@@ -124,6 +127,7 @@ export function useDesignerDocument(
     track?: string;
     scene_json?: string | null;
   }) => {
+    const seq = ++loadSeq.current;
     const html = formatHtml(tpl.html);
     const css = formatCss(tpl.css);
     const w = tpl.page_w_mm || pageWidth;
@@ -147,11 +151,13 @@ export function useDesignerDocument(
       (async () => {
         try {
           const full = await agent("get_template", { id: tpl.id });
+          if (seq !== loadSeq.current) return;
           loadReadme(full.readme ?? "");
           setRemoteId(full.server_id ?? full.remote_id ?? null);
           setPublishedAt(full.published_at ?? null);
           setOrigin(full.origin === "saved" ? "saved" : "own");
         } catch {
+          if (seq !== loadSeq.current) return;
           loadReadme("");
           setRemoteId(null);
           setPublishedAt(null);

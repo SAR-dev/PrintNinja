@@ -136,12 +136,14 @@ export async function templateRoutes(
         request.params.id,
         request.authUser?.id ?? null,
       );
-      if (
-        etagMatches(request.headers["if-none-match"], String(template.revision))
-      ) {
+      // changeSeq also moves on metadata-only writes (publish/unpublish,
+      // use counts), which leave `revision` untouched. Including it keeps
+      // conditional clients from serving a stale title or visibility.
+      const etag = `${template.revision}-${template.changeSeq}`;
+      if (etagMatches(request.headers["if-none-match"], etag)) {
         return reply.status(304).send();
       }
-      reply.header("etag", `"${template.revision}"`);
+      reply.header("etag", `"${etag}"`);
       return toTemplate(template);
     },
   );

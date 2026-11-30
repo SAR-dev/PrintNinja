@@ -87,7 +87,9 @@ export async function buildApp(args: {
     // Exact-match allow-list; a Tauri window's Origin must be in the
     // list or the browser blocks the response. No wildcard.
     origin: config.corsOrigins,
-    allowedHeaders: ["content-type", "authorization"],
+    // `if-none-match` is used by the template and font file endpoints;
+    // without it a browser preflight rejects every conditional request.
+    allowedHeaders: ["content-type", "authorization", "if-none-match"],
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   });
 
