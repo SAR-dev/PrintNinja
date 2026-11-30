@@ -184,8 +184,10 @@ On tablets the label track uses the same sticky tabs as the document
 designer — Canvas, Elements, Selected element, README and Preview — with
 Page Setup, Sample data and Fields in the settings sheet. On phones it uses
 the viewer's section picker: Preview, Sample data, Edit values and README.
-A phone can change sample data and a text or barcode element's value; page
-setup, geometry and adding elements stay on a computer.
+A phone can change sample data and a text or barcode element's value; the
+Preview section switches between filled sample values and raw template fields,
+like the tablet and desktop canvas. Page setup, geometry and adding elements
+stay on a computer.
 
 ## Tokens, type and shape
 

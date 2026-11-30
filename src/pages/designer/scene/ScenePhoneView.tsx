@@ -25,6 +25,7 @@ import {
 } from "@/lib/scene/editor-model";
 import type { Element, Template } from "@/lib/scene/schema";
 import { SceneCanvas } from "./SceneCanvas";
+import { SwitchRow } from "./Fields";
 
 interface Props {
   template: Template;
@@ -62,6 +63,9 @@ export function ScenePhoneView({
   readOnly,
 }: Props) {
   const { t } = useTranslation();
+  // Preview starts with sample values filled in; the switch shows the
+  // raw template fields so you can see where each value comes from.
+  const [showSample, setShowSample] = useState(true);
   const [section, setSection] = useState<Section>(() => {
     const requested = new URLSearchParams(window.location.search).get(
       "section",
@@ -129,12 +133,21 @@ export function ScenePhoneView({
                 {w} × {h} mm
                 {dirty ? ` · ${t("scene.unsaved")}` : ""}
               </p>
+              <SwitchRow
+                label={
+                  showSample
+                    ? t("scene.show_sample_data")
+                    : t("scene.show_fields")
+                }
+                checked={showSample}
+                onCheckedChange={setShowSample}
+              />
               <SceneCanvas
                 template={template}
                 selection={null}
                 onSelect={() => undefined}
                 record={record}
-                showSample
+                showSample={showSample}
                 dpi={dpi}
               />
             </CardContent>
