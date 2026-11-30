@@ -45,6 +45,8 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+## [2026.1130.7] - 2026-11-30
+
 ### Added
 
 - **Render documents on this phone.** In **Devices**, switch it on and your phone prepares document templates itself, so you can print documents — long ones included — without a PC nearby. Fonts and spacing can differ a little from a PC, so check the preview.
@@ -72,9 +74,3 @@ Only use the headings you actually have entries for.
 ### Added
 
 - **See your sample values on a phone.** The label preview now switches between filled sample data and the raw template fields, so you can see what each value fills in.
-
-## [2026.1130.2] - 2026-11-30
-
-### Added
-
-- **Create templates on your phone.** Tap **Templates → New** to start a label or document template right on the phone, without going back to a computer.
