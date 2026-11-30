@@ -265,7 +265,7 @@ const en = {
     viewer_details: "Details",
     viewer_section_aria: "Choose what to view",
     viewer_notice:
-      "On a phone you can change sample data and simple values. Use a computer for everything else; changes sync automatically.",
+      "On a phone you can create templates, change sample data and simple values. Use a computer for everything else; changes sync automatically.",
     viewer_details_size: "Size",
     viewer_details_sync: "Sync",
     viewer_details_last_saved: "Last saved",

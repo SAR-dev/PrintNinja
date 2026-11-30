@@ -270,7 +270,7 @@ const ja: Translation = {
     viewer_details: "詳細",
     viewer_section_aria: "表示するものを選択",
     viewer_notice:
-      "スマホではサンプルデータと簡単な値を変更できます。それ以外はPCで編集してください。変更は自動で同期されます。",
+      "スマホではテンプレートの作成、サンプルデータと簡単な値の変更ができます。それ以外はPCで編集してください。変更は自動で同期されます。",
     viewer_details_size: "サイズ",
     viewer_details_sync: "同期",
     viewer_details_last_saved: "最終保存",

@@ -586,6 +586,21 @@ describe("phone Templates page", () => {
     expect(screen.getAllByText("100 × 150 mm")).toHaveLength(3);
   });
 
+  it("offers New on a phone and deep-links to the label chooser", async () => {
+    renderPage();
+    await screen.findByText("Shipping label");
+    fireEvent.pointerDown(screen.getByRole("button", { name: "New" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "New label template" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("where")).toHaveTextContent("/"),
+    );
+  });
+
   it("tapping a card opens the designer", async () => {
     renderPage();
     await screen.findByText("Receipt");
@@ -830,7 +845,7 @@ describe("phone Designer page", () => {
       await screen.findByRole("heading", { name: "Shipping label" }),
     ).toBeInTheDocument();
     expect(screen.getByTestId("designer-phone-notice")).toHaveTextContent(
-      /On a phone you can change sample data/,
+      /On a phone you can create templates, change sample data/,
     );
     expect(screen.getByTestId("designer-phone-sections")).toBeInTheDocument();
     // The desktop editor controls do not exist on a phone.
@@ -856,6 +871,16 @@ describe("phone Designer page", () => {
     expect(save.closest("div.sticky")).not.toBeNull();
     expect(save).toBeDisabled();
     expect(screen.getAllByRole("button", { name: "Save" })).toHaveLength(1);
+  });
+
+  it("opens the new label dialog from the ?new=scene deep link", async () => {
+    window.matchMedia = phoneMatchMedia as typeof window.matchMedia;
+    render(
+      <MemoryRouter initialEntries={["/?new=scene"]}>
+        <DesignerPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("New label template")).toBeInTheDocument();
   });
 
   it("shows the real page size in the Details section", async () => {
