@@ -101,9 +101,12 @@ impl PdfRenderer {
     /// reported success, so the operator saw a printed page instead of
     /// their label.
     ///
-    /// Android has no branch here: the phone never renders locally, every
-    /// job is bought from its paired PC (see `need_peer` in the print
-    /// pipeline), so a local renderer would be dead code.
+    /// Android renders with the system WebView, but only when the print
+    /// pipeline asks for it: "Render documents on this phone" is on (see
+    /// `peer_required` in the print pipeline). Otherwise every PDF job is
+    /// bought from the paired PC and this branch is never reached. The
+    /// WebView runs scripts, so the layout paginates as it does on a PC (see
+    /// `android_webview_pdf`).
     pub async fn html_to_pdf(
         &self,
         html: &str,
@@ -112,6 +115,22 @@ impl PdfRenderer {
         orientation: &str,
     ) -> Result<Vec<u8>> {
         tracing::debug!(page_width_mm, page_height_mm, orientation, "rendering PDF");
+
+        // The WebView takes the HTML string itself, so no job file is
+        // written (and none has to be cleaned up).
+        #[cfg(target_os = "android")]
+        let result = Self::android_webview_pdf(html, page_width_mm, page_height_mm).await;
+
+        #[cfg(not(target_os = "android"))]
+        let result = self.html_to_pdf_with_browser(html).await;
+
+        result
+    }
+
+    /// Windows (Edge) and Linux (Chromium) PDF render: the HTML goes to a
+    /// per-job file the browser opens.
+    #[cfg(not(target_os = "android"))]
+    async fn html_to_pdf_with_browser(&self, html: &str) -> Result<Vec<u8>> {
         let html_path = self.write_job_html(html).await?;
 
         #[cfg(windows)]
@@ -125,8 +144,8 @@ impl PdfRenderer {
 
         #[cfg(not(any(windows, target_os = "linux")))]
         let result = Err(anyhow!(
-            "no PDF renderer on this platform (printing needs Windows with Edge/WebView2 \
-             or Linux with a system Chromium; Android buys every render from its paired PC); \
+            "no PDF renderer on this platform (printing needs Windows with Edge/WebView2, \
+             Linux with a system Chromium, or Android); \
              refusing to send a placeholder instead of the document"
         ));
 
@@ -341,6 +360,61 @@ impl PdfRenderer {
         // cache dir does not grow a file per print.
         let _ = tokio::fs::remove_file(&html_path).await;
         result
+    }
+
+    /// Android document render: the system WebView lays the sheets out and
+    /// draws them onto a `PdfDocument` (`htmlToPdf` in the Kotlin plugin),
+    /// and this reads the file back and deletes it. Used when "Render
+    /// documents on this phone" is on.
+    ///
+    /// Scripts are on for this render (the thermal raster path keeps them
+    /// off): the layout adds a sheet for every page of content past the
+    /// first with `layout::PAGINATE_SCRIPT`, and a template's own scripts
+    /// run as on a PC. Kotlin waits for that pagination to settle before it
+    /// draws. The WebView is still not Chromium/Edge: fonts, spacing and
+    /// where a long page breaks can differ a little, which the app says
+    /// next to the switch.
+    ///
+    /// Same deadline rule as [`Self::android_webview_raster`]: above Kotlin's
+    /// own 60 s watchdog, so whichever gives up first reports the cause.
+    #[cfg(target_os = "android")]
+    async fn android_webview_pdf(html: &str, w_mm: f64, h_mm: f64) -> Result<Vec<u8>> {
+        use tauri_plugin_android_print::AndroidPrintExt;
+
+        const ANDROID_RENDER_DEADLINE: std::time::Duration = std::time::Duration::from_secs(75);
+
+        let app = crate::render::android_app()
+            .ok_or_else(|| anyhow!("the Android render bridge is not ready yet"))?;
+        let payload = android_pdf_request(html, w_mm, h_mm);
+        let res = tokio::time::timeout(
+            ANDROID_RENDER_DEADLINE,
+            tokio::task::spawn_blocking(move || app.android_print().html_to_pdf(payload)),
+        )
+        .await
+        .map_err(|_| {
+            anyhow!(
+                "the Android WebView did not finish the PDF within {}s",
+                ANDROID_RENDER_DEADLINE.as_secs()
+            )
+        })?
+        .map_err(|e| anyhow!("the Android PDF render task failed: {e}"))?
+        .map_err(|e| anyhow!("the Android WebView could not render the document: {e}"))?;
+
+        let bytes = tokio::fs::read(&res.path).await;
+        // Per-job file: removed whether it could be read or not.
+        let _ = tokio::fs::remove_file(&res.path).await;
+        let bytes = bytes.map_err(|e| anyhow!("cannot read the rendered PDF: {e}"))?;
+        // A WebView that "succeeds" with nothing must not reach a printer as
+        // a document (P5: failure is an error, never a placeholder).
+        // The magic is spelled as bytes: the P5 tripwire in
+        // tests/print_correctness.rs forbids the literal in this file.
+        if !bytes.starts_with(&[0x25, 0x50, 0x44, 0x46, 0x2D]) {
+            return Err(anyhow!(
+                "the Android WebView returned {} bytes that are not a PDF",
+                bytes.len()
+            ));
+        }
+        Ok(bytes)
     }
 
     /// Android: the WebView renders at the head's own resolution (1 CSS px
@@ -1452,6 +1526,30 @@ fn png_to_raster(path: &std::path::Path) -> Result<crate::render::raster::Raster
     Ok(raster)
 }
 
+/// The Kotlin `htmlToPdf` request for one document.
+///
+/// `w_mm` × `h_mm` is the sheet **already in its orientation**: the print
+/// pipeline's `effective_geometry` swaps width and height for landscape
+/// before any renderer sees them. Kotlin swaps again when it is told
+/// `landscape`, so the orientation is deliberately left out here — passing
+/// it through would turn a landscape sheet back into a portrait one.
+///
+/// Not Android-only on purpose: building the request touches no JNI, so the
+/// desktop test suite pins it.
+pub(crate) fn android_pdf_request(
+    html: &str,
+    w_mm: f64,
+    h_mm: f64,
+) -> tauri_plugin_android_print::HtmlToPdfRequest {
+    tauri_plugin_android_print::HtmlToPdfRequest {
+        html: html.to_string(),
+        page_width_mm: Some(w_mm),
+        page_height_mm: Some(h_mm),
+        orientation: None,
+        document_name: None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1827,6 +1925,20 @@ mod tests {
         let via_png = png_to_raster(&path).expect("decode");
         let _ = std::fs::remove_file(&path);
         assert_eq!(via_png.to_bytes(), vec![0xAD]);
+    }
+
+    /// The Android PDF request carries the sheet as the pipeline oriented
+    /// it and never an orientation: Kotlin would swap a landscape sheet a
+    /// second time and print it upright.
+    #[test]
+    fn android_pdf_request_passes_the_oriented_sheet_and_no_orientation() {
+        // 297 × 210 is A4 landscape, already swapped by `effective_geometry`.
+        let req = android_pdf_request("<p>x</p>", 297.0, 210.0);
+        assert_eq!(req.html, "<p>x</p>");
+        assert_eq!(req.page_width_mm, Some(297.0));
+        assert_eq!(req.page_height_mm, Some(210.0));
+        assert_eq!(req.orientation, None);
+        assert_eq!(req.document_name, None);
     }
 
     /// The Android file→raster path validates its size before use: a

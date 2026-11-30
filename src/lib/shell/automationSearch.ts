@@ -91,6 +91,22 @@ export const AUTOMATION_SEARCH_ENTRIES: AutomationSearchEntry[] = [
     androidOnly: true,
   },
   {
+    path: "/devices",
+    sectionLabelKey: "nav.devices",
+    field: "render-docs-switch",
+    labelKey: "settings_page.render_docs_switch",
+    keywords: [
+      "document",
+      "html",
+      "pdf",
+      "render",
+      "phone",
+      "browser",
+      "offline",
+    ],
+    androidOnly: true,
+  },
+  {
     tab: "links",
     field: "trusted-source-input",
     labelKey: "automation.links_title",

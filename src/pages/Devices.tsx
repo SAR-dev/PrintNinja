@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { DevicesCard } from "@/components/DevicesCard";
 import { PrintViaPcCard } from "@/components/PrintViaPcCard";
+import { RenderDocsOnPhoneCard } from "@/components/RenderDocsOnPhoneCard";
 import { PageHeader } from "@/components/PageHeader";
 import { useFlashField } from "@/lib/hooks/useFlashField";
 
@@ -28,6 +29,7 @@ export function DevicesPage() {
       <div className="space-y-4">
         <DevicesCard />
         <PrintViaPcCard />
+        <RenderDocsOnPhoneCard />
       </div>
     </div>
   );

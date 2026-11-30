@@ -27,6 +27,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Base64
 import android.util.Log
@@ -50,9 +51,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.ceil
 import kotlin.math.roundToLong
-import kotlin.math.roundToInt
 
 /**
  * Packs ARGB pixels (row-major, top-left first) into 1-bit dots: 8 dots
@@ -245,6 +244,33 @@ private fun captureDots(view: WebView, outFile: File, widthPx: Int, heightPx: In
         view.destroy()
     }
 }
+
+/**
+ * A context whose density is 160 dpi, so a WebView made from it lays out with
+ * 1 CSS px = 1 device px. The raster path does the same inline (`renderDots`);
+ * the document path needs it for `pdfGeometry`'s millimetre maths.
+ */
+private fun cssPixelContext(context: Context): Context {
+    val config = Configuration(context.resources.configuration)
+    config.densityDpi = 160
+    return context.createConfigurationContext(config)
+}
+
+/** Longest a document may wait for its pagination to settle before it is drawn as is. */
+private const val PAGINATION_SETTLE_MS = 5_000L
+
+/** How often the settle check looks again. */
+private const val PAGINATION_POLL_MS = 50L
+
+/** Re-runs the layout's pagination (idempotent); a page without the script ignores it. */
+private const val PAGINATION_KICK_JS =
+    "(function(){try{if(window.__pnPaginate)window.__pnPaginate()}catch(e){}return 1})()"
+
+/** The frame count, or -1 while any frame is still loading. */
+private const val PAGINATION_FRAMES_JS =
+    "(function(){try{var f=document.querySelectorAll('iframe');" +
+        "for(var i=0;i<f.length;i++){var d=f[i].contentDocument;" +
+        "if(!d||d.readyState!=='complete')return -1}return f.length}catch(e){return -1}})()"
 
 @InvokeArg
 class HtmlToPdfArgs {
@@ -458,9 +484,16 @@ class AndroidPrintPlugin(private val activity: Activity) : Plugin(activity) {
         activity.runOnUiThread {
             var view: WebView? = null
             try {
-                val v = WebView(activity)
+                val v = WebView(cssPixelContext(activity))
                 view = v
-                v.settings.javaScriptEnabled = false
+                // Scripts are on for documents: the layout paginates with one
+                // (it adds a sheet for every page of content past the first),
+                // and a template's own scripts run as they do on a PC. Nothing
+                // is exposed to them — no JavaScript interface, no file or
+                // content access.
+                v.settings.javaScriptEnabled = true
+                v.settings.allowFileAccess = false
+                v.settings.allowContentAccess = false
                 v.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
@@ -469,11 +502,15 @@ class AndroidPrintPlugin(private val activity: Activity) : Plugin(activity) {
                             invoke.reject("web view gone")
                             return
                         }
-                        val error = printToPdf(view, tmp, widthMm, heightMm)
-                        if (error == null) {
-                            invoke.resolve(JSObject().put("path", tmp.absolutePath))
-                        } else {
-                            invoke.reject(error)
+                        // `claimed` is taken, so the watchdog below no longer
+                        // covers this stretch: the wait has its own deadline.
+                        whenPaginated(view) {
+                            val error = printToPdf(view, tmp, widthMm, heightMm)
+                            if (error == null) {
+                                invoke.resolve(JSObject().put("path", tmp.absolutePath))
+                            } else {
+                                invoke.reject(error)
+                            }
                         }
                     }
                 }
@@ -499,6 +536,40 @@ class AndroidPrintPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
+     * Calls [done] once the document's own pagination has settled.
+     *
+     * The layout adds a sheet for each page of content past the first from
+     * script, on the frames' `load` events (see `PAGINATE_SCRIPT` in
+     * `render/layout.rs`). `onPageFinished` is normally after those, but a
+     * page drawn too early would silently lose pages, so this kicks the
+     * pagination once more (it is idempotent) and polls until every frame has
+     * finished loading and the frame count stops changing. The wait is bounded
+     * by [PAGINATION_SETTLE_MS]: a page that never settles is drawn as it is
+     * rather than hanging the print. Runs on the main thread, like the
+     * callbacks around it.
+     */
+    private fun whenPaginated(view: WebView, done: () -> Unit) {
+        val handler = Handler(Looper.getMainLooper())
+        val deadline = SystemClock.uptimeMillis() + PAGINATION_SETTLE_MS
+        view.evaluateJavascript(PAGINATION_KICK_JS, null)
+        var previous = -2
+        fun poll() {
+            view.evaluateJavascript(PAGINATION_FRAMES_JS) { raw ->
+                val current = raw?.trim('"')?.toIntOrNull() ?: -1
+                if (paginationSettled(previous, current) ||
+                    SystemClock.uptimeMillis() >= deadline
+                ) {
+                    done()
+                } else {
+                    previous = current
+                    handler.postDelayed({ poll() }, PAGINATION_POLL_MS)
+                }
+            }
+        }
+        poll()
+    }
+
+    /**
      * Headless render without the print framework: the print
      * framework's adapter callbacks have package-private constructors,
      * so apps cannot drive PrintDocumentAdapter directly. Instead the
@@ -519,33 +590,29 @@ class AndroidPrintPlugin(private val activity: Activity) : Plugin(activity) {
     ): String? {
         val pdf = PdfDocument()
         try {
-            val metrics = view.resources.displayMetrics
-            val dotsPerMm = metrics.densityDpi / 25.4
-            val widthPx = (widthMm * dotsPerMm).roundToInt().coerceAtLeast(1)
-            val heightPx = (heightMm * dotsPerMm).roundToInt().coerceAtLeast(1)
+            // The view comes from a 160 dpi context (`cssPixelContext`), so
+            // device px = CSS px, and the sheet is laid out at the CSS width
+            // its millimetres mean (see `PdfGeometry`).
+            val geo = pdfGeometry(widthMm, heightMm)
 
             view.measure(
-                View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(geo.viewWidthPx, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
             )
             val contentHeightPx = maxOf(view.measuredHeight, 1)
-            view.layout(0, 0, widthPx, contentHeightPx)
+            view.layout(0, 0, geo.viewWidthPx, contentHeightPx)
 
-            // PDF points stay device-independent: px * 72 / dpi.
-            val widthPt = (widthPx * 72.0 / metrics.densityDpi).roundToInt()
-            val heightPt = (heightPx * 72.0 / metrics.densityDpi).roundToInt()
-            val contentHeightPt = (contentHeightPx * 72.0 / metrics.densityDpi).roundToInt()
-
-            val pageCount = maxOf(1, ceil(contentHeightPt.toDouble() / heightPt).toInt())
+            val pageCount = pdfPageCount(contentHeightPx, geo.pageHeightCssPx)
             for (pageNo in 1..pageCount) {
-                val info = PdfDocument.PageInfo.Builder(widthPt, heightPt, pageNo).create()
+                val info =
+                    PdfDocument.PageInfo.Builder(geo.pageWidthPt, geo.pageHeightPt, pageNo).create()
                 val page = pdf.startPage(info)
-                // Shift the canvas so each page shows its own slice.
-                page.canvas.translate(0f, (-(pageNo - 1) * heightPx).toFloat())
-                page.canvas.scale(
-                    72f / metrics.densityDpi,
-                    72f / metrics.densityDpi,
-                )
+                // CSS px -> points first, then shift: the shift is in CSS px
+                // and uses the unrounded page height, so page N shows
+                // exactly its own slice (shifting before scaling moved it by
+                // the wrong unit and skipped content from page 2 on).
+                page.canvas.scale(PT_PER_CSS_PX.toFloat(), PT_PER_CSS_PX.toFloat())
+                page.canvas.translate(0f, (-(pageNo - 1) * geo.pageHeightCssPx).toFloat())
                 view.draw(page.canvas)
                 pdf.finishPage(page)
             }
