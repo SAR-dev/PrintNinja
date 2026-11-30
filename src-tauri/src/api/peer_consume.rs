@@ -425,6 +425,8 @@ pub fn inline_fonts(conn: &rusqlite::Connection, html: &str) -> String {
 /// anything else (public IPs, weird characters) is refused before any
 /// socket opens.
 pub fn is_private_host(host: &str) -> bool {
+    // `url::Url::host_str()` keeps the brackets around IPv6 literals.
+    let host = host.trim().trim_matches(|c| c == '[' || c == ']');
     if let Ok(ip) = host.parse::<std::net::IpAddr>() {
         return match ip {
             std::net::IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
@@ -433,7 +435,9 @@ pub fn is_private_host(host: &str) -> bool {
             }
         };
     }
-    host == "localhost" || host.ends_with(".local") || !host.contains('.')
+    // A bare single-label name can resolve through a DNS search suffix
+    // to an arbitrary address, so it is not safe as a LAN/pairing host.
+    host == "localhost" || host.ends_with(".local")
 }
 
 /// The pair's host, bracketed IPv6 forms stripped, validated. Shared
@@ -1040,6 +1044,14 @@ async fn render_attempt(
 mod peer_consume_tests {
     use super::*;
 
+    #[test]
+    fn single_label_hosts_are_not_treated_as_private() {
+        assert!(is_private_host("localhost"));
+        assert!(is_private_host("printer.local"));
+        assert!(!is_private_host("printer"));
+        assert!(!is_private_host("printer.example.com"));
+    }
+
     /// The font-face cache is process-global and single-entry: tests
     /// that assert hit/miss behavior hold this while they run, so a
     /// parallel test thread cannot evict the entry mid-sequence. (A miss
@@ -1134,7 +1146,6 @@ mod peer_consume_tests {
             "[::1]",
             "169.254.9.9",
             "printninja.local",
-            "desktop-pc",
             "localhost",
         ] {
             assert!(pair_base(&pair(ok)).is_ok(), "{ok} should be pairable");
@@ -1145,6 +1156,7 @@ mod peer_consume_tests {
             "example.com",
             "evil.com:8080:x",
             "host name",
+            "desktop-pc",
             "",
         ] {
             assert!(pair_base(&pair(bad)).is_err(), "{bad} must be refused");

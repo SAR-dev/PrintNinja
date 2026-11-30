@@ -942,6 +942,33 @@ async fn expired_invite_is_410() {
 
 /// A single-use invite redeems once; the second claim is told it is used up.
 #[tokio::test]
+async fn two_simultaneous_claims_cannot_spend_one_invite() {
+    let (db, window) = setup();
+    seed_invite(&db, "12345678", "2030-01-01T00:00:00Z", Some(1), true);
+    let app = router(&db, &window);
+    let (a, b) = tokio::join!(
+        post_claim(app.clone(), guest_body("12345678", "guest-a")),
+        post_claim(app, guest_body("12345678", "guest-b")),
+    );
+    assert_eq!(
+        [a.0, b.0]
+            .iter()
+            .filter(|status| **status == StatusCode::OK)
+            .count(),
+        1,
+        "exactly one concurrent claim wins the single use"
+    );
+    assert_eq!(
+        [a.0, b.0]
+            .iter()
+            .filter(|status| **status == StatusCode::GONE)
+            .count(),
+        1
+    );
+    assert_eq!(paired_count(&db), 1);
+}
+
+#[tokio::test]
 async fn single_use_invite_exhausts() {
     let (db, window) = setup();
     seed_invite(&db, "12345678", "2030-01-01T00:00:00Z", Some(1), true);

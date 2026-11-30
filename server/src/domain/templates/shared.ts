@@ -171,7 +171,11 @@ export function findRemoteRefs(body: string, css: string): RemoteRefIssue[] {
 
   // Layer 2: attribute parsing — spaces around =, quoted or unquoted
   // values, any case (already lowered).
-  const attrPattern = /(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+  // Also cover attributes the original `src`/`href` needles missed:
+  // `srcset`, `<object data>`, `<video poster>` and meta refreshes can all
+  // reach the network during a print.
+  const attrPattern =
+    /(?:src|href|srcset|data|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
   for (const match of lowerBody.matchAll(attrPattern)) {
     const value = match[1] ?? match[2] ?? match[3] ?? "";
     if (isRemoteUrl(value)) {
@@ -214,6 +218,16 @@ export function findRemoteRefs(body: string, css: string): RemoteRefIssue[] {
     ) {
       push(part, "@import with remote URL");
     }
+  }
+  // `content` is generic, so only treat it as a URL carrier on a
+  // refresh meta tag.
+  if (
+    /<meta[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/i.test(lowerBody) &&
+    (lowerBody.includes("http://") ||
+      lowerBody.includes("https://") ||
+      lowerBody.includes("//"))
+  ) {
+    push("body", "meta refresh with remote URL");
   }
   return issues;
 }

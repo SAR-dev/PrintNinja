@@ -12,7 +12,8 @@ Severity: **P0** = can lose data, print wrong output, or break a core flow; **P1
 - **P1 started**: S-02 (import auth token) fixed in `326f851`.
 - **Recheck pass**: aligned Rust `binding_names` with the TS parser and the runtime substitution (R-01 follow-up); fixed F-02, F-03, F-05, F-08 and F-10, and clarified F-07's hash behaviour in its docstring.
 - **Second recheck pass**: S-04/S-05 (ETag includes changeSeq; `If-None-Match` allowed cross-origin), F-04 (cancelled template metadata fetch), F-06 (no fake success when server creation fails), F-11 (visibility toggle errors handled).
-- Next batch: R-05…R-16 (callbacks, invite race, migration rebuild, transport gaps), S-03/S-06…S-13 (auth/replay/rate-limit), remaining F items.
+- **Fourth pass**: R-06 (atomic invite redemption + concurrent test), R-07 (capped callback body and UTF-8-safe log host), R-11 (hostname resolution for raw TCP), R-14 (single-label hosts no longer "private"), S-06 (stale metadata edits no longer silently replayed), S-10 (more remote-reference carriers blocked), S-12 (cleanup uses the injected clock).
+- Still open: R-05, R-08…R-10, R-12…R-16, S-03, S-07…S-09, S-11, S-13, remaining F/P2/P3 items.
 
 > This is a working backlog, not a verdict. Each finding lists the evidence; confirm the current line numbers before editing, since the tree is moving.
 

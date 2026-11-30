@@ -238,13 +238,20 @@ fn invite_usable(invite: &Invite) -> bool {
 /// Spend one redemption. The row stays at zero uses so exhaustion still
 /// answers 410 ("ask for a new one") instead of looking like an
 /// unknown code.
-fn spend_invite(state: &ApiState, invite: &Invite) {
-    if let Ok(guard) = state.db.lock() {
-        let _ = guard.connection().execute(
-            "UPDATE pairing_invites SET uses_left = uses_left - 1
-             WHERE id = ?1 AND uses_left IS NOT NULL",
-            [&invite.id],
-        );
+/// Atomically take one redemption. The `uses_left > 0` guard is part of
+/// the UPDATE so two simultaneous claims cannot both spend the last use.
+fn spend_invite(state: &ApiState, invite: &Invite) -> bool {
+    let Ok(guard) = state.db.lock() else {
+        return false;
+    };
+    let conn = guard.connection();
+    match conn.execute(
+        "UPDATE pairing_invites SET uses_left = uses_left - 1
+         WHERE id = ?1 AND (uses_left IS NULL OR uses_left > 0)",
+        [&invite.id],
+    ) {
+        Ok(_) => conn.changes() > 0,
+        Err(_) => false,
     }
 }
 
@@ -273,7 +280,18 @@ fn claim_with_invite(
         )
             .into_response();
     }
-    spend_invite(state, &invite);
+    // The read in `lookup_invite` and this write are separate locks;
+    // only the atomic UPDATE decides who actually got the last use.
+    if !spend_invite(state, &invite) {
+        return (
+            StatusCode::GONE,
+            Json(serde_json::json!({
+                "error": "this invite is used up; ask the PC owner for a new one",
+                "code": "invite_exhausted",
+            })),
+        )
+            .into_response();
+    }
 
     let token = super::pair_code::mint_token();
     let hash = super::pair_code::token_hash(&token);

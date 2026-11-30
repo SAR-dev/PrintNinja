@@ -788,6 +788,15 @@ describe("v2 endpoint contracts", () => {
       where: { templateId: id },
     });
     expect(versions).toBe(1);
+
+    // A stale guard with changed metadata is a conflict, not a replay:
+    // the caller's rename must not be silently discarded.
+    const renamed = await put(
+      id,
+      token,
+      tpl({ name: "Renamed", body: "<div>one</div>", if_revision: 99 }),
+    );
+    expect(renamed.status).toBe(409);
   });
 
   it("serves an ETag and answers 304 when it matches", async () => {
