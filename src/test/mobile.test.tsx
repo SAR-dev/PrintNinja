@@ -909,6 +909,38 @@ describe("phone Designer page", () => {
     expect(screen.getByTestId("designer-phone-code-save")).toBeInTheDocument();
   });
 
+  it("toggles between sample values and raw fields in the label preview", async () => {
+    const template: Template = {
+      format: "scene",
+      media: { kind: "label", width_mm: 40, height_mm: 50 },
+      elements: [
+        {
+          type: "text",
+          at: { x_mm: 2, y_mm: 2 },
+          size: { w_mm: 30, h_mm: 6 },
+          content: "{{name}}",
+          style: { size_mm: 3 },
+        },
+      ],
+    };
+    render(
+      <ScenePhoneView
+        template={template}
+        templateName="Tag"
+        sampleJson='{"name":"Aiko"}'
+        samplePanel={null}
+        readme=""
+        dpi={null}
+        dirty={false}
+        onSave={() => {}}
+        canSave={false}
+      />,
+    );
+    expect(await screen.findByText("Aiko")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("switch", { name: "Show sample data" }));
+    expect(await screen.findByText("{{name}}")).toBeInTheDocument();
+  });
+
   it("edits a label element's value through the phone sheet", async () => {
     const template: Template = {
       format: "scene",

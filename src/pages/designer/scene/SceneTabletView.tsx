@@ -3,7 +3,7 @@
  * sheet, and the same sticky view tabs the document designer uses —
  * Canvas / Elements / Selected element / README / Preview.
  */
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Save, SlidersHorizontal } from "lucide-react";
 import { ControlsAccordion } from "@/components/designer/ControlsAccordion";
@@ -27,6 +27,7 @@ import {
 import type { Template } from "@/lib/scene/schema";
 import { SceneBitmapPreview } from "./SceneBitmapPreview";
 import { SceneCanvas } from "./SceneCanvas";
+import { SwitchRow } from "./Fields";
 import { AddElement, ElementList } from "./ElementList";
 import { SelectedElementPanel } from "./SelectedElementPanel";
 import type { useSceneTemplate } from "./useSceneTemplate";
@@ -66,6 +67,7 @@ export function SceneTabletView({
   onSave,
 }: Props) {
   const { t } = useTranslation();
+  const [showSample, setShowSample] = useState(true);
   const record = useMemo(() => firstRecordOf(sampleJson), [sampleJson]);
   const bindings = useMemo(() => allBindings(template), [template]);
   const { w, h } = pageDims(template.media);
@@ -177,6 +179,17 @@ export function SceneTabletView({
           </div>
         </div>
         <TabsContent value="canvas" className="mt-0">
+          <div className="pb-2">
+            <SwitchRow
+              label={
+                showSample
+                  ? t("scene.show_sample_data")
+                  : t("scene.show_fields")
+              }
+              checked={showSample}
+              onCheckedChange={setShowSample}
+            />
+          </div>
           <ZoomStage pageWidthMm={w} pageHeightMm={h}>
             {(zoom) => (
               <SceneCanvas
@@ -187,7 +200,7 @@ export function SceneTabletView({
                 onDragStart={scene.startDrag}
                 onResize={scene.resizeElement}
                 record={record}
-                showSample
+                showSample={showSample}
                 dpi={scene.dpi}
                 scale={MM_TO_PX * zoom}
               />
