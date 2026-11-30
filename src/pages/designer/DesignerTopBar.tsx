@@ -93,11 +93,20 @@ export function DesignerTopBar({
     </div>
   ) : isPhone ? (
     // The viewer shows the open template: the header names it, and the
-    // overflow menu's editing actions do not exist on a phone.
+    // overflow menu's editing actions do not exist on a phone. The
+    // switcher is how a phone picks which label to look at.
     <PageHeader
       title={templateName || t("designer.title")}
       description={t("pages.designer")}
-    />
+    >
+      <TemplateSwitcher
+        templates={templates}
+        currentTemplateId={currentTemplateId}
+        onSelect={(tpl) => onSwitchTemplate(tpl.id)}
+        align="right"
+        compact
+      />
+    </PageHeader>
   ) : (
     <PageHeader title={t("designer.title")} description={t("pages.designer")}>
       {/* The tablet header is the only place to switch templates on this

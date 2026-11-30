@@ -796,7 +796,22 @@ export function SceneCanvas({
   const { t } = useTranslation();
   const interactive = onMove !== undefined && onSelect !== undefined;
   const { w: wMm, h: hMm } = pageDims(template.media);
-  const scale = scaleOverride ?? Math.min(12, 480 / wMm);
+  // Never wider than the card it sits in: on a phone the 480px default
+  // would clip the label's right edge, so the scale shrinks to fit.
+  const box = useRef<HTMLDivElement>(null);
+  const [boxWidth, setBoxWidth] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = () => setBoxWidth(el.clientWidth);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // 2 × 1rem of padding and 2px of border around the svg.
+  const fitScale = boxWidth > 34 ? (boxWidth - 34) / wMm : Infinity;
+  const scale = scaleOverride ?? Math.min(12, 480 / wMm, fitScale);
   const width = wMm * scale;
   const height = hMm * scale;
   const drag = useRef<Drag | null>(null);
@@ -881,7 +896,10 @@ export function SceneCanvas({
   };
 
   return (
-    <div className="overflow-auto rounded-md border border-border bg-muted/40 p-4">
+    <div
+      ref={box}
+      className="overflow-auto rounded-md border border-border bg-muted/40 p-4"
+    >
       <svg
         width={width}
         height={height}

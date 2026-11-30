@@ -19,6 +19,9 @@ interface Props<T extends SwitcherTemplate> {
   /** Icon-only trigger that sits inside another control's frame (the toolbar's
    * name field), which already shows the open template's name. */
   compact?: boolean;
+  /** Which edge the list lines up with; a switcher at the right of a
+   * phone header opens leftwards so the list stays on screen. */
+  align?: "left" | "right";
 }
 
 /**
@@ -32,6 +35,7 @@ export function TemplateSwitcher<T extends SwitcherTemplate>({
   onSelect,
   disabled = false,
   compact = false,
+  align = "left",
 }: Props<T>) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -104,7 +108,12 @@ export function TemplateSwitcher<T extends SwitcherTemplate>({
         />
       </Button>
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-1 w-80 overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md">
+        <div
+          className={cn(
+            "absolute top-full z-50 mt-1 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md",
+            align === "right" ? "right-0" : "left-0",
+          )}
+        >
           <Command label={t("designer.switch_template")}>
             <Command.Input
               autoFocus

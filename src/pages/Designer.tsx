@@ -101,6 +101,7 @@ export function DesignerPage() {
     setCurrentTemplateDbId: doc.setCurrentTemplateDbId,
     setTemplateName: doc.setTemplateName,
     sampleJson: dataset.workingDatasetJson,
+    sampleIsDraft: dataset.draftDatasetJson !== null,
   });
   const newScene = useNewSceneTemplate({
     templates: doc.templates,
@@ -116,7 +117,7 @@ export function DesignerPage() {
   /** Save the label, then fold a pending sample-data edit into the
    * same Save — the document track's Save already does both. */
   const saveScene = async () => {
-    const id = await scene.save(doc.templateName, dataset.workingDatasetJson);
+    const id = await scene.save(doc.templateName, scene.sampleJson);
     if (id == null) return;
     try {
       if (doc.readme !== doc.savedReadme) {
@@ -197,10 +198,12 @@ export function DesignerPage() {
       onInsert={canInsert ? workspace.insertHelper : undefined}
       dataset={{
         name: dataset.activeDataset.name,
-        json: dataset.workingDatasetJson,
+        json: isScene ? scene.sampleJson : dataset.workingDatasetJson,
       }}
       onEdit={() => {
-        dataset.setEditJson(dataset.workingDatasetJson);
+        dataset.setEditJson(
+          isScene ? scene.sampleJson : dataset.workingDatasetJson,
+        );
         dataset.setShowEditDataset(true);
       }}
     />
@@ -278,7 +281,7 @@ export function DesignerPage() {
         sync={sync}
         isScene={isScene}
         scene={scene}
-        sampleJson={dataset.workingDatasetJson}
+        sampleJson={isScene ? scene.sampleJson : dataset.workingDatasetJson}
         workspace={workspace}
         debounced={debounced}
         controls={controls}

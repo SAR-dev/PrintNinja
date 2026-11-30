@@ -69,6 +69,9 @@ interface SceneTemplateArgs {
   /** The sample data as the dataset edits it; the preview sends it
    * verbatim — the backend accepts one record or an array of them. */
   sampleJson: string;
+  /** True while a sample-data edit is pending; it then wins over the
+   * records the open label was saved with. */
+  sampleIsDraft?: boolean;
 }
 
 export function useSceneTemplate({
@@ -79,10 +82,22 @@ export function useSceneTemplate({
   currentTemplateDbId,
   setCurrentTemplateDbId,
   setTemplateName,
-  sampleJson,
+  sampleJson: accountSampleJson,
+  sampleIsDraft = false,
 }: SceneTemplateArgs) {
   const { t } = useTranslation();
   const [template, setTemplate] = useState<Template | null>(null);
+  // A label saved with its own records (a name badge's event/name/company)
+  // previews with those, not the account's shared shipping-label sample,
+  // which binds none of its fields and would leave every {{field}} raw.
+  const savedSample = template?.sample_data;
+  const sampleJson = useMemo(
+    () =>
+      !sampleIsDraft && savedSample !== undefined && savedSample !== null
+        ? JSON.stringify(savedSample, null, 2)
+        : accountSampleJson,
+    [sampleIsDraft, savedSample, accountSampleJson],
+  );
   /** The scene as it last opened or saved — the diff is the unsaved
    * mark. The name and the sample data have their own dirty tracking
    * on the document side. */
@@ -428,5 +443,7 @@ export function useSceneTemplate({
     previewError,
     preparing,
     runPreview,
+    /** The records the preview fills from (see the saved-sample note). */
+    sampleJson,
   };
 }
