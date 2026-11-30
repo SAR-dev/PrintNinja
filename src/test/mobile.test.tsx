@@ -16,6 +16,8 @@ import { TemplatesPage } from "@/pages/Templates";
 import { SettingsPage } from "@/pages/Settings";
 import { DesignerPage } from "@/pages/Designer";
 import { CanvasWorkspace } from "@/components/designer/CanvasWorkspace";
+import { ScenePhoneView } from "@/pages/designer/scene/ScenePhoneView";
+import type { Template } from "@/lib/scene/schema";
 import { usePrintStore } from "@/lib/store/printStore";
 import { useHistoryStore, type HistoryJob } from "@/lib/store/historyStore";
 import { CARD_QUERY, PHONE_QUERY } from "@/lib/hooks/useMediaQuery";
@@ -818,9 +820,8 @@ describe("phone Designer page", () => {
       </MemoryRouter>,
     );
 
-  // PLAN §6, D4: the phone Designer is a read-only viewer — a notice, a
-  // section picker, and a sticky Save for the one thing a phone may edit
-  // (sample data). None of the desktop editor exists here.
+  // Phones show a viewer with a section picker; sample data and simple
+  // values can be edited, but none of the desktop editor exists here.
 
   it("is a read-only viewer: notice and section picker, no editor", async () => {
     renderDesigner();
@@ -829,7 +830,7 @@ describe("phone Designer page", () => {
       await screen.findByRole("heading", { name: "Shipping label" }),
     ).toBeInTheDocument();
     expect(screen.getByTestId("designer-phone-notice")).toHaveTextContent(
-      /edited on a computer/,
+      /On a phone you can change sample data/,
     );
     expect(screen.getByTestId("designer-phone-sections")).toBeInTheDocument();
     // The desktop editor controls do not exist on a phone.
@@ -866,17 +867,60 @@ describe("phone Designer page", () => {
     expect(screen.getByText("100 × 150 mm")).toBeInTheDocument();
   });
 
-  it("shows the code read-only, with no editing controls", async () => {
+  it("edits code in plain textareas, with no CodeMirror", async () => {
     renderDesigner();
     await screen.findByTestId("designer-phone-sections");
     fireEvent.click(screen.getByTestId("designer-phone-sections"));
     fireEvent.click(await screen.findByRole("option", { name: "Code" }));
-    // The template's HTML is visible, line-wrapped in a plain block —
-    // no CodeMirror pane, no textarea. (formatHtml re-indents, so match
-    // the pre's text, not a single line.)
-    expect(document.querySelector("pre")?.textContent).toContain("Hi");
+    const html = screen.getByTestId(
+      "designer-phone-html",
+    ) as HTMLTextAreaElement;
+    const css = screen.getByTestId("designer-phone-css") as HTMLTextAreaElement;
+    expect(html.value).toContain("Hi");
+    fireEvent.change(html, { target: { value: "<p>changed</p>" } });
+    expect(html.value).toBe("<p>changed</p>");
+    expect(css).toBeInTheDocument();
     expect(document.querySelector("div.cm-editor")).toBeNull();
-    expect(document.querySelector("textarea")).toBeNull();
+    expect(screen.getByTestId("designer-phone-code-save")).toBeInTheDocument();
+  });
+
+  it("edits a label element's value through the phone sheet", async () => {
+    const template: Template = {
+      format: "scene",
+      media: { kind: "label", width_mm: 40, height_mm: 50 },
+      elements: [
+        {
+          type: "text",
+          at: { x_mm: 2, y_mm: 2 },
+          size: { w_mm: 30, h_mm: 6 },
+          content: "Hello",
+          style: { size_mm: 3 },
+        },
+      ],
+    };
+    const onUpdateSelected = vi.fn();
+    render(
+      <ScenePhoneView
+        template={template}
+        templateName="Tag"
+        sampleJson="{}"
+        samplePanel={null}
+        readme=""
+        dpi={null}
+        dirty={false}
+        onSave={() => {}}
+        canSave={false}
+        onUpdateSelected={onUpdateSelected}
+        selection={{ path: [0] }}
+        onSelect={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("scene-phone-sections"));
+    fireEvent.click(await screen.findByRole("option", { name: "Edit values" }));
+    const input = screen.getByTestId("designer-phone-element-value");
+    fireEvent.change(input, { target: { value: "Changed" } });
+    const update = onUpdateSelected.mock.calls[0][0] as (el: any) => any;
+    expect(update(template.elements[0])).toMatchObject({ content: "Changed" });
   });
 });
 

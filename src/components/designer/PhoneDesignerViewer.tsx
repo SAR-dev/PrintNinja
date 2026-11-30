@@ -30,6 +30,9 @@ export interface PhoneDesignerViewerProps {
   compiledCss: string | null;
   /** The selected dataset, parsed: the data the preview is rendered with. */
   sampleData: Record<string, unknown>;
+  /** Code edits on a phone are plain textareas, not CodeMirror. */
+  onHtmlChange: (value: string) => void;
+  onCssChange: (value: string) => void;
   /** The dataset panel (read-only rows, editable JSON in a dialog). */
   samplePanel: ReactNode;
   readme: string;
@@ -169,21 +172,55 @@ export function PhoneDesignerViewer(props: PhoneDesignerViewerProps) {
 
       {section === "code" && (
         <div className="space-y-4">
-          {[
-            { label: t("designer.editor_html"), code: props.html },
-            { label: t("designer.editor_css"), code: props.css },
-          ].map(({ label, code }) => (
-            <Card key={label} className="overflow-hidden">
-              <CardContent className="p-0">
-                <div className="border-b px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {label}
-                </div>
-                <pre className="overflow-x-hidden whitespace-pre-wrap break-words p-4 font-mono text-xs leading-5">
-                  {code}
-                </pre>
-              </CardContent>
-            </Card>
-          ))}
+          <Card className="overflow-hidden">
+            <CardContent className="p-0">
+              <label className="block">
+                <span className="block border-b px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {t("designer.editor_html")}
+                </span>
+                <textarea
+                  data-testid="designer-phone-html"
+                  className="block w-full resize-y bg-background p-4 font-mono text-xs leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={props.html}
+                  onChange={(e) => props.onHtmlChange(e.target.value)}
+                  readOnly={props.readOnly}
+                  rows={props.html.length > 600 ? 16 : 8}
+                  spellCheck={false}
+                />
+              </label>
+            </CardContent>
+          </Card>
+          <Card className="overflow-hidden">
+            <CardContent className="p-0">
+              <label className="block">
+                <span className="block border-b px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {t("designer.editor_css")}
+                </span>
+                <textarea
+                  data-testid="designer-phone-css"
+                  className="block w-full resize-y bg-background p-4 font-mono text-xs leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={props.css}
+                  onChange={(e) => props.onCssChange(e.target.value)}
+                  readOnly={props.readOnly}
+                  rows={props.css.length > 600 ? 16 : 8}
+                  spellCheck={false}
+                />
+              </label>
+            </CardContent>
+          </Card>
+          {!props.readOnly && (
+            <div className="sticky bottom-0 z-10 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur">
+              <Button
+                data-testid="designer-phone-code-save"
+                className="w-full"
+                onClick={props.onSave}
+                disabled={!canSave}
+              >
+                <Save className="h-4 w-4" aria-hidden="true" />
+                {t("common.save")}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 

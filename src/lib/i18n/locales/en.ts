@@ -265,7 +265,7 @@ const en = {
     viewer_details: "Details",
     viewer_section_aria: "Choose what to view",
     viewer_notice:
-      "Templates are edited on a computer. Changes sync to this phone automatically.",
+      "On a phone you can change sample data and simple values. Use a computer for everything else; changes sync automatically.",
     viewer_details_size: "Size",
     viewer_details_sync: "Sync",
     viewer_details_last_saved: "Last saved",
@@ -1905,6 +1905,11 @@ const en = {
     sym_codabar: "Codabar needs digits, - / . : + $ or A–D",
     sym_upce: "UPC-E needs 7 or 8 digits with a valid check digit",
     sym_itf14: "ITF-14 needs exactly 14 digits with a valid check digit",
+    phone_edit: "Edit values",
+    phone_edit_hint:
+      "Pick an element, then change its text or barcode value here. Other edits stay on a computer.",
+    phone_edit_value: "Value",
+    phone_edit_no_value: "This element has no editable value on a phone.",
     sym_2d: "This 2-D symbol needs a value it can encode",
     sym_empty: "(empty)",
     sym_encoding: "Encoding…",

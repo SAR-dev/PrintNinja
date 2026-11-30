@@ -151,7 +151,7 @@ the code editor. "Reprint last job" asks for confirmation before it prints.
 
 | Route | Page | Main building blocks |
 |---|---|---|
-| `/` and `/template/:id` | Designer | `PageHeader` with `DesignerToolbar` (New, template-name field, Save, Public/Private switch with sync id; read-only copies hide Save and the switch). On phones the page is a read-only viewer instead — `PhoneDesignerViewer`: a section picker (**Preview**, **Sample data**, **README**, **Code**, **Details**) with a sticky Save; sample data is the only thing a phone may edit (see [Responsive and touch](#responsive-and-touch)). At `lg` and up a workspace that fills the viewport: `ControlsAccordion` (Templates, Page Setup, Helpers, Custom input), `EditorPane` (tabs **HTML**, **CSS**, **README**, **Sample data**) and `CanvasWorkspace` (toolbar with Fit/zoom, then `CanvasPane`), the last two split by a draggable `ResizableHandle`. Below `lg`: a Settings sheet, then tabs **Canvas**, **Code** (`CodeEditors`), **README** and **Sample data**. An empty account holds `Loading…`, then an `EmptyState` with the New action. **New Template** is a two-step dialog — pick a starter pack (Receipt, Delivery Slip, Invoice, Shipping Label, Kitchen Ticket, Blank), then name the copy — and the pack's body becomes the created template; the last-used pack is remembered for the next time |
+| `/` and `/template/:id` | Designer | `PageHeader` with `DesignerToolbar` (New, template-name field, Save, Public/Private switch with sync id; read-only copies hide Save and the switch). On phones the page is `PhoneDesignerViewer`: a section picker (**Preview**, **Sample data**, **README**, **Code**, **Details**) with a sticky Save; sample data and the HTML/CSS code are editable in plain textareas, and label templates add **Edit values** for a text/barcode value (see [Responsive and touch](#responsive-and-touch)). At `lg` and up a workspace that fills the viewport: `ControlsAccordion` (Templates, Page Setup, Helpers, Custom input), `EditorPane` (tabs **HTML**, **CSS**, **README**, **Sample data**) and `CanvasWorkspace` (toolbar with Fit/zoom, then `CanvasPane`), the last two split by a draggable `ResizableHandle`. Below `lg`: a Settings sheet, then tabs **Canvas**, **Code** (`CodeEditors`), **README** and **Sample data**. An empty account holds `Loading…`, then an `EmptyState` with the New action. **New Template** is a two-step dialog — pick a starter pack (Receipt, Delivery Slip, Invoice, Shipping Label, Kitchen Ticket, Blank), then name the copy — and the pack's body becomes the created template; the last-used pack is remembered for the next time |
 | `/templates` | Templates | Tabs **Mine**, **Saved**, **Community**. Mine and Saved are `DataTable`s (phones use cards with a row menu); Community is a card gallery with sort and a preview dialog. Saved rows offer Print, Clone (your own timestamped copy under Mine) and Remove; Community rows offer a save star. The header has **Import label** for a `.pn-label.json` file; a label row's menu offers **Export … to a file** (name, scene JSON, notes) |
 | `/print` | Print | "Print job" card (printer, template, test data, data URL, copies), a live preview, and a banner that says "Print sent" or "Print failed". The rarely-used options sit behind one **Advanced options** fold (closed by default, its header shows the current values, e.g. "Portrait · Fit page · A8"; the open/closed state is remembered): orientation, fit mode, paper size, page range, margins, grayscale, HTTP method + pages, and the test-page button. On Android an unpaired phone still prints to thermal printers; choosing a PDF printer without a pair blocks the print with a **Pair a PC** action |
 | `/pair` | Pairing | `PairingGate` as a route (not a whole-app block): greets the session or guest handle, pairs over LAN via `DevicesCard`, then returns to where the person came from. With PC sharing on, `DevicesCard` also offers a **Nearby PCs** mDNS scan: tapping a PC fills its address, then the person enters the 8-character code. Unpaired Android phones can browse the app and print to thermal printers; a pair is needed only for PDF |
@@ -182,9 +182,10 @@ raster at the printer's DPI.
 
 On tablets the label track uses the same sticky tabs as the document
 designer — Canvas, Elements, Selected element, README and Preview — with
-Page Setup, Sample data and Fields in the settings sheet. On phones it stays
-read-only but uses the document viewer's section picker: Preview, Sample
-data and README; the sample data is the only thing a phone can edit.
+Page Setup, Sample data and Fields in the settings sheet. On phones it uses
+the viewer's section picker: Preview, Sample data, Edit values and README.
+A phone can change sample data and a text or barcode element's value; page
+setup, geometry and adding elements stay on a computer.
 
 ## Tokens, type and shape
 
@@ -506,12 +507,14 @@ never a one-off style:
   (tablets at 600 dp and up keep rotating; see [Windows and Android](#windows-and-android)).
   On phones everything is one column: no horizontal strips or pan zones, no side-by-side form
   controls, actions stacked full width. The mobile e2e spec enforces both, per route.
-- **The phone Designer is a viewer.** Templates are edited on a computer, so phones show
-  `PhoneDesignerViewer`: a notice that says so, a full-width section picker (Preview,
-  Sample data, README, Code, Details) and a sticky Save. Sample data is the only thing a
-  phone may adjust — HTML/CSS editing, page setup, version restore and publishing are
-  not offered, and **New template** / **Clone** are hidden (Templates page, command
-  palette). The phone e2e spec asserts the absence of editing controls.
+- **The phone Designer is a viewer with small edits.** Phones show
+  `PhoneDesignerViewer` (documents) or `ScenePhoneView` (labels): a notice, a
+  full-width section picker and a sticky Save. Sample data is editable on both
+  tracks; the Code section uses plain textareas for HTML/CSS, and label templates
+  add **Edit values** for a text or barcode element's value. Page setup, geometry,
+  adding elements, version restore and publishing stay on a computer, and
+  **New template** / **Clone** remain hidden (Templates page, command palette).
+  The phone e2e spec checks the plain textareas and the value sheet.
 - **Page names are the same on every platform:** the Devices page is
   **Devices** even on a phone (its pairing screen), Printer Setup is **Printers**,
   and the sign-in subtitle says printing still works from the PC.
