@@ -1327,6 +1327,20 @@ async fn run_stages(
     let fetch_ms = ms(t_fetch);
     timings.fetch_ms = fetch_ms;
 
+    // ── 2a. Printer row, language, where documents render ───────────
+    // What the printer takes is a property of its stored row. The lookup
+    // sits this early because "Render documents on this phone" (Android)
+    // must be known before the peer probes below fly: a phone that renders
+    // its own documents has no use for a probe. A printer that is not in
+    // the DB still prints — language falls back to Pdf.
+    let printer = lookup_printer(db, &req.printer_name);
+    let language = printer
+        .as_ref()
+        .map_or(crate::transport::PrinterLanguage::Pdf, |p| {
+            crate::transport::parse_printer_language(&p.language)
+        });
+    let render_docs_on_phone = docs_rendered_on_phone(db, &language);
+
     // ── 2b. Peer probes fly during template+layout ───────────────────
     // The pair list is known now, and the probes need nothing the
     // template and layout stages produce — so they start here instead
@@ -1343,7 +1357,12 @@ async fn run_stages(
         .and_then(|guard| crate::api::peer_consume::load_consumer_config(guard.connection()))
         // A PDF-input job renders from the caller's own bytes; peers hold
         // none of them, so no probe flies for it.
-        .filter(|pairs| !pairs.is_empty() && req.pdf.as_ref().is_none_or(Vec::is_empty))
+        .filter(|pairs| {
+            !pairs.is_empty()
+                && req.pdf.as_ref().is_none_or(Vec::is_empty)
+                // A phone rendering its own documents asks nobody.
+                && !render_docs_on_phone
+        })
         .map(|pairs| {
             tokio::spawn(
                 async move { crate::api::peer_consume::probe_candidates(&pairs, false).await },
@@ -1508,12 +1527,6 @@ async fn run_stages(
     // the pre-dispatch behaviour.
     std::fs::create_dir_all(cache_dir)
         .map_err(|e| AppError::Internal(format!("Cannot create {}: {e}", cache_dir.display())))?;
-    let printer = lookup_printer(db, &req.printer_name);
-    let language = printer
-        .as_ref()
-        .map_or(crate::transport::PrinterLanguage::Pdf, |p| {
-            crate::transport::parse_printer_language(&p.language)
-        });
     // `printers.dpi` defaults to 203 (the common thermal head); the clamp
     // only bites on a hand-edited row.
     let dpi = printer
@@ -1676,21 +1689,24 @@ async fn run_stages(
                     );
                 }
                 let attempted = peer_had_pairs;
-                // PDF-language jobs on Android are still bought from the paired PC,
-                // which is mandatory there (the app opens on the pairing screen until
-                // one is paired): a local attempt could only report "no renderer",
-                // hiding the real cause (PC off, unpaired, busy). That is the only
-                // peer-bound PDF path — a submitted PDF to a command-language head is
-                // rasterised on the device itself (PLAN §2), like thermal jobs
-                // (PLAN §4). On Android they go local — `render_best` below still
-                // asks a paired PC first when one answers. Desktop is unchanged:
-                // local rendering, with required mode only for languages the platform
-                // cannot rasterize itself (macOS has no browser renderer).
-                let need_peer = (cfg!(target_os = "android")
-                    && matches!(language, crate::transport::PrinterLanguage::Pdf))
-                    || !(matches!(language, crate::transport::PrinterLanguage::Pdf)
-                        || crate::api::render_share::can_render()
-                        || cfg!(target_os = "android"));
+                // PDF-language jobs on Android are bought from the paired PC,
+                // which is mandatory there: a local attempt could only report
+                // "no renderer", hiding the real cause (PC off, unpaired,
+                // busy). Two exceptions render on the phone itself: a submitted
+                // PDF to a command-language head is rasterised on the device
+                // (PLAN §2), like thermal jobs (PLAN §4) — `render_best` below
+                // still asks a paired PC first when one answers — and a phone
+                // with "Render documents on this phone" on, which never asks a
+                // PC (`render_docs_on_phone`, no probe was started either).
+                // Desktop is unchanged: local rendering, with required mode only
+                // for languages the platform cannot rasterize itself (macOS has
+                // no browser renderer).
+                let need_peer = peer_required(
+                    cfg!(target_os = "android"),
+                    matches!(language, crate::transport::PrinterLanguage::Pdf),
+                    crate::api::render_share::can_render(),
+                    render_docs_on_phone,
+                );
                 let peer_result: Result<Option<crate::api::peer_consume::PeerOutcome>, String> =
         match (peer_had_pairs, need_peer) {
             (false, true) => Err(format!(
@@ -2100,6 +2116,49 @@ pub struct StoredPrinter {
     /// Manual Bluetooth mode: print through the OS driver queue instead
     /// of the driverless raw wire. Never set automatically.
     pub via_driver: bool,
+}
+
+/// Settings key behind Settings → Devices → "Render documents on this
+/// phone" (Android). Written by the frontend (`src/lib/renderDocsOnPhone.ts`)
+/// as `"true"` / `"false"`.
+pub const RENDER_DOCS_ON_PHONE_KEY: &str = "render_docs_on_phone";
+
+/// Is the "Render documents on this phone" switch on? Off when the row is
+/// missing, empty or anything but `"true"` — the same reading the frontend
+/// uses for its flags.
+pub fn render_docs_on_phone_enabled(conn: &rusqlite::Connection) -> bool {
+    conn.query_row(
+        "SELECT value FROM settings WHERE key = ?1",
+        [RENDER_DOCS_ON_PHONE_KEY],
+        |r| r.get::<_, String>(0),
+    )
+    .is_ok_and(|v| v.trim() == "true")
+}
+
+/// True when this job's document (HTML → PDF) renders on this very device
+/// instead of being bought from a paired PC: Android only, a PDF-language
+/// printer only (thermal heads already rasterise on the phone), and only
+/// with the switch on.
+fn docs_rendered_on_phone(db: &DbState, language: &crate::transport::PrinterLanguage) -> bool {
+    cfg!(target_os = "android")
+        && matches!(language, crate::transport::PrinterLanguage::Pdf)
+        && db
+            .lock()
+            .ok()
+            .is_some_and(|guard| render_docs_on_phone_enabled(guard.connection()))
+}
+
+/// Must a paired PC render this job (required mode), or may this device try
+/// first? Android renders PDF-language jobs on a PC unless
+/// `render_docs_on_phone` says the phone does it itself; every other
+/// platform needs a PC only for a language it cannot rasterise.
+fn peer_required(
+    is_android: bool,
+    is_pdf: bool,
+    can_render: bool,
+    render_docs_on_phone: bool,
+) -> bool {
+    (is_android && is_pdf && !render_docs_on_phone) || !(is_pdf || can_render || is_android)
 }
 
 /// Look up a printer's stored row by name.
@@ -3349,5 +3408,65 @@ mod tests {
         assert!(is_sensitive_key("password"));
         assert!(!is_sensitive_key("order_id"));
         assert!(!is_sensitive_key("name"));
+    }
+
+    // ── Render documents on this phone ──────────────────────────────
+
+    fn settings_conn(value: Option<&str>) -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute(
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            [],
+        )
+        .unwrap();
+        if let Some(v) = value {
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)",
+                [RENDER_DOCS_ON_PHONE_KEY, v],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    #[test]
+    fn render_docs_on_phone_is_off_by_default() {
+        assert!(!render_docs_on_phone_enabled(&settings_conn(None)));
+        assert!(!render_docs_on_phone_enabled(&settings_conn(Some(""))));
+        assert!(!render_docs_on_phone_enabled(&settings_conn(Some("false"))));
+        assert!(!render_docs_on_phone_enabled(&settings_conn(Some("1"))));
+    }
+
+    #[test]
+    fn render_docs_on_phone_reads_true() {
+        assert!(render_docs_on_phone_enabled(&settings_conn(Some("true"))));
+        assert!(render_docs_on_phone_enabled(&settings_conn(Some(" true "))));
+    }
+
+    #[test]
+    fn render_docs_on_phone_key_matches_the_frontend() {
+        // `src/lib/renderDocsOnPhone.ts` writes this exact key.
+        assert_eq!(RENDER_DOCS_ON_PHONE_KEY, "render_docs_on_phone");
+    }
+
+    #[test]
+    fn android_pdf_needs_a_pc_unless_the_phone_renders_documents() {
+        // (is_android, is_pdf, can_render, render_docs_on_phone)
+        assert!(peer_required(true, true, false, false));
+        assert!(!peer_required(true, true, false, true));
+    }
+
+    #[test]
+    fn the_phone_switch_changes_nothing_off_android_or_off_pdf() {
+        // Thermal (non-PDF) jobs on Android render on the phone already.
+        assert!(!peer_required(true, false, false, false));
+        assert!(!peer_required(true, false, false, true));
+        // Desktop with a renderer never needs a PC; macOS-like (no
+        // renderer, no PDF-language shortcut) still does for raster.
+        assert!(!peer_required(false, true, true, false));
+        assert!(!peer_required(false, false, true, false));
+        assert!(peer_required(false, false, false, false));
+        // PDF on a desktop without a renderer is attempted locally.
+        assert!(!peer_required(false, true, false, false));
     }
 }

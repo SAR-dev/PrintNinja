@@ -37,6 +37,8 @@ These are not bugs. They are things we looked at and decided not to build — or
 
 **🔐 Encryption trusts the first contact.** Once a phone is paired with a PC, everything between the two — including what you print — is encrypted with a certificate the PC makes, so other devices on the network cannot read your prints. The phone pins the first certificate it sees, so at the moment of pairing you are trusting whoever answers: pair on a network you trust, and if something looks off, unpair and pair again. The technical detail is in [Phone and PC sharing](./architecture/PHONE_AND_PC_SHARING.md).
 
+**📄 Documents rendered on the phone can look a little different.** With **Render documents on this phone** on, the phone's built-in browser prepares the page instead of a PC's. Long documents still continue onto more pages, but fonts, spacing and where a page breaks can differ slightly. Keep the switch off for templates that need the PC's exact layout. See [Print from your phone](./PRINT_FROM_PHONE.md#render-on-phone).
+
 **🖥️ Only Windows and Linux can be the PC.** They are the platforms with a browser engine to render with; phones and macOS report that they cannot render and are never chosen.
 
 <a id="platforms"></a>

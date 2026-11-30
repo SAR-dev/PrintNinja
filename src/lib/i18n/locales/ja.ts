@@ -1309,6 +1309,14 @@ const ja: Translation = {
     via_pc_device: "印刷先",
     via_pc_device_placeholder: "PCを選択",
     via_pc_choose: "先に印刷先のPCを選択してください。",
+    render_docs_title: "ドキュメントをこのスマートフォンで描画",
+    render_docs_hint:
+      "ペアリングしたPCの代わりに、このスマートフォンのブラウザでドキュメントテンプレートを描画します。近くにPCがなくても印刷できます。",
+    render_docs_switch: "ドキュメントをこのスマートフォンで描画",
+    render_docs_limits:
+      "長いドキュメントは複数ページに続きます。スマートフォンのブラウザーは、フォントや余白がPCと少し違って表示されることがあるため、プレビューで確認してください。オフにすると、ペアリングしたPCが描画します。",
+    render_docs_via_pc:
+      "PC経由で印刷がオンのため、ドキュメントはPCで描画されます。この設定を使うにはオフにしてください。",
     devices_rename_save: "保存",
     devices_remove_yes: "削除",
     devices_cancel: "キャンセル",

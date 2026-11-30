@@ -63,6 +63,9 @@ Make sure the PC is on, awake and on the same Wi-Fi, then refresh. Retry the job
 **🔄 It says the template is missing or out of date.**
 This is on purpose, so you never get a print from an old version. Tap **Sync** on the phone, or sync the template on the PC.
 
+**📄 A document printed from my phone looks different from the PC's.**
+With **Render documents on this phone** on, the phone's own browser prepares the page, so fonts, spacing and page breaks can differ a little. Switch it off in **Devices** and let a paired PC render the document. More in [Print from your phone](./PRINT_FROM_PHONE.md#render-on-phone).
+
 **🤖 Android stops printing after I close the app.**
 Open **Settings** in PrintNinja and check that the background service is running. Also check that battery optimization is switched off for PrintNinja in Android's own settings.
 

@@ -45,6 +45,10 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+### Added
+
+- **Render documents on this phone.** In **Devices**, switch it on and your phone prepares document templates itself, so you can print documents — long ones included — without a PC nearby. Fonts and spacing can differ a little from a PC, so check the preview.
+
 ## [2026.1130.6] - 2026-11-30
 
 ### Fixed

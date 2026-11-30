@@ -1282,6 +1282,14 @@ const en = {
     via_pc_device: "Print on",
     via_pc_device_placeholder: "Choose a PC",
     via_pc_choose: "Choose which PC to print on first.",
+    render_docs_title: "Render documents on this phone",
+    render_docs_hint:
+      "Prepare document templates with this phone's own browser instead of a paired PC, so you can print with no PC nearby.",
+    render_docs_switch: "Render documents on this phone",
+    render_docs_limits:
+      "Long documents continue onto more pages. The phone's browser can lay out fonts and spacing a little differently from a PC, so check the preview. Turn this off to have a paired PC render instead.",
+    render_docs_via_pc:
+      "Print via PC is on, so documents are rendered on the PC. Turn it off to use this.",
     devices_rename_save: "Save",
     devices_remove_yes: "Remove",
     devices_cancel: "Cancel",

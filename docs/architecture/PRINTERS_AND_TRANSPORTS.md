@@ -161,7 +161,15 @@ and which transports exist.
   encoder. Those languages are not yet verified on a real head (PLAN §4,
   D4.1), so the printer form offers only the QA'd ones and labels them
   accordingly; CPCL and raster encode on the device as well and are held
-  back by the same gate — only PDF still needs a paired PC. A PDF
+  back by the same gate — only PDF still needs a paired PC, unless the
+  phone setting `render_docs_on_phone` ("Render documents on this phone",
+  Settings → Devices) is on: then the same WebView lays the sheets out at
+  CSS-pixel size (a density-160 context, 96 px per inch) and draws them onto
+  a `PdfDocument` (`htmlToPdf` → `PdfRenderer::android_webview_pdf`), and no
+  peer is probed. Unlike the thermal raster path, that WebView runs scripts:
+  the layout's pagination script adds a sheet per page of content past the
+  first, and Kotlin waits (bounded, 5 s) for the frame count to settle
+  before drawing. A PDF
 *input* job (an existing document instead of a template) is for
 PDF-language printers: a thermal head cannot consume a PDF, so the job
 is refused. Network

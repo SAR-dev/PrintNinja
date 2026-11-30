@@ -7,6 +7,8 @@ You can print straight from an Android phone to a Bluetooth or USB receipt or la
 
 For printing normal documents (PDF) from the phone, or for using your PC's printers, you can **pair** your phone with a PC on the same Wi-Fi. Everything stays on your local network.
 
+No PC nearby? Simple document templates can also be prepared [on the phone itself](#render-on-phone).
+
 ## 🤝 Pair a phone with a PC
 
 1. On the PC, open **Devices** and switch sharing on. This one switch does everything for you.
@@ -27,16 +29,39 @@ On the PC, choose **Invite guest**. You decide how long the invite lasts (24 hou
 flowchart LR
     P[Phone] --> T{Job type?}
     T -->|"thermal: ESC/POS · ZPL · TSPL · CPCL · raster"| DIRECT["Phone renders and prints directly<br/>no pairing needed"]
-    T -->|"PDF from a template"| R{Paired PC?}
+    T -->|"PDF from a template"| L{"Render documents<br/>on this phone?"}
+    L -->|"on"| LOCAL["Phone renders the page itself<br/>and prints on its own printer"]
+    L -->|"off"| R{Paired PC?}
     R -->|"shared rendering"| PREP["PC prepares the page<br/>phone prints on its own printer"]
     R -->|"print via PC"| FULL["PC prints on its own printer<br/>using the PC's templates"]
     DIRECT --> PAPER[Paper]
+    LOCAL --> PAPER
     PREP --> PAPER
     FULL --> PAPER
 ```
 
 Both paired-PC modes stop with a clear error if the PC is offline; the phone
 never quietly falls back to a different printer.
+
+<a id="render-on-phone"></a>
+
+## 📄 Render documents on this phone
+
+Normally the phone asks a paired PC to prepare a document template (the HTML
+kind) as a PDF. If you have no PC nearby, open **Devices** and switch on
+**Render documents on this phone**. The phone then prepares the page with its
+own built-in browser and sends it straight to a printer that takes PDF (an
+office or network printer). It is off by default, and a Bluetooth or USB
+receipt or label printer is not affected: those never needed a PC.
+
+It uses the phone's built-in browser rather than the one on a PC, so keep two
+things in mind:
+
+- **Long documents continue onto more pages**, just as on a PC.
+- **Layout can differ a little from the PC.** Fonts and spacing come from the
+  phone, so check the preview before relying on exact positions.
+
+If a template needs the PC's exact layout, leave the switch off and let a paired PC render it. While **Print via PC** is on the job runs on the PC anyway, so the switch has no effect until you turn that off.
 
 ## 🔒 You stay in control
 
