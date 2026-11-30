@@ -1535,7 +1535,9 @@ fn png_to_raster(path: &std::path::Path) -> Result<crate::render::raster::Raster
 /// it through would turn a landscape sheet back into a portrait one.
 ///
 /// Not Android-only on purpose: building the request touches no JNI, so the
-/// desktop test suite pins it.
+/// desktop test suite pins it. Only the Android renderer calls it outside
+/// tests, so elsewhere it is allowed to look unused.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn android_pdf_request(
     html: &str,
     w_mm: f64,
