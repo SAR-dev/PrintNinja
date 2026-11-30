@@ -270,7 +270,7 @@ const ja: Translation = {
     viewer_details: "詳細",
     viewer_section_aria: "表示するものを選択",
     viewer_notice:
-      "テンプレートはPCで編集します。変更はこのスマホに自動で同期されます。",
+      "スマホではサンプルデータと簡単な値を変更できます。それ以外はPCで編集してください。変更は自動で同期されます。",
     viewer_details_size: "サイズ",
     viewer_details_sync: "同期",
     viewer_details_last_saved: "最終保存",
@@ -1945,6 +1945,12 @@ const ja: Translation = {
     sym_codabar: "Codabar には数字、- / . : + $、A〜D が使えます",
     sym_upce: "UPC-E は 7 桁または 8 桁の数字と正しいチェック桁が必要です",
     sym_itf14: "ITF-14 は 14 桁の数字と正しいチェック桁が必要です",
+    phone_edit: "値を編集",
+    phone_edit_hint:
+      "要素を選ぶと、ここで文字やバーコードの値を変更できます。それ以外の編集は PC で行ってください。",
+    phone_edit_value: "値",
+    phone_edit_no_value: "この要素はスマホでは編集できません。",
+    phone_edit_pick: "上の要素を選ぶと値を編集できます。",
     sym_2d: "この 2 次元コードは変換できる値が必要です",
     sym_empty: "(空)",
     sym_encoding: "エンコード中…",

@@ -192,4 +192,14 @@ export const testids = {
   designerPhoneNotice: "designer-phone-notice",
   /** Phone Designer viewer: the full-width section picker. */
   designerPhoneSections: "designer-phone-sections",
+  /** The label viewer's section picker on a phone. */
+  scenePhoneSections: "scene-phone-sections",
+  /** Editable HTML textarea in the phone Code section. */
+  designerPhoneHtml: "designer-phone-html",
+  /** Editable CSS textarea in the phone Code section. */
+  designerPhoneCss: "designer-phone-css",
+  /** Save button beside the editable phone Code section. */
+  designerPhoneCodeSave: "designer-phone-code-save",
+  /** Value field for the selected scene element on a phone. */
+  designerPhoneElementValue: "designer-phone-element-value",
 } as const;

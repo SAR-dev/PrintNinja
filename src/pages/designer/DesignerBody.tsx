@@ -102,6 +102,10 @@ export function DesignerBody({
         dirty={scene.dirty}
         onSave={onSceneSave}
         canSave={scene.dirty && !readOnly && !offline && !doc.nameError}
+        onUpdateSelected={scene.updateSelected}
+        selection={scene.selection}
+        onSelect={scene.setSelection}
+        readOnly={readOnly}
       />
     ) : !isDesktop ? (
       <SceneTabletView
@@ -177,6 +181,8 @@ export function DesignerBody({
       compiledCss={debounced.compiledCss}
       sampleData={sampleData}
       samplePanel={samplePanel(false)}
+      onHtmlChange={doc.setHtmlCode}
+      onCssChange={doc.setCssCode}
       readme={doc.readme}
       dirty={doc.dirty}
       offline={offline}

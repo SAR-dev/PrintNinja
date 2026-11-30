@@ -107,15 +107,30 @@ Template rows collapse into cards with compact actions for the small viewport.
 
 ![Designer on an Android phone](./screenshots/android-phone/en-light-comfortable/designer.png)
 
-The phone Designer is a read-only viewer: sections and notice, no editing panes.
+The phone Designer keeps one section picker and a sticky Save. Sample data is
+editable; everything else stays on a computer.
+
+### Designer — code on a phone
+
+![Phone Designer code editing](./screenshots/android-phone/en-light-comfortable/designer-code.png)
+
+HTML and CSS are plain, full-width textareas on a phone — no CodeMirror pane —
+with the Save button pinned above the bottom tab bar.
 
 ### Label Designer
 
 ![Label Designer on an Android phone](./screenshots/android-phone/en-light-comfortable/label-designer.png)
 
-On a phone a label template opens in the read-only section picker: the label
-preview first, then Sample data and README. The bottom tab bar stays put;
-there are no editing panes.
+On a phone a label template opens in the section picker: Preview, Sample data,
+Edit values and README.
+
+### Label Designer — edit values
+
+![Phone label value editing](./screenshots/android-phone/en-light-comfortable/label-designer-edit.png)
+
+Pick a text or barcode element from the list, then change its value in the
+field below. Geometry, adding elements and arranging the canvas stay on a
+computer.
 
 ### Printers
 
