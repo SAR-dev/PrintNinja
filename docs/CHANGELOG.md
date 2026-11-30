@@ -45,6 +45,8 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+## [2026.1130.6] - 2026-11-30
+
 ### Fixed
 
 - **Barcode and QR previews no longer crash when a value cannot be encoded.** The failure message now renders without breaking the canvas.
@@ -72,9 +74,3 @@ Only use the headings you actually have entries for.
 ### Added
 
 - **Create templates on your phone.** Tap **Templates → New** to start a label or document template right on the phone, without going back to a computer.
-
-## [2026.1130.1] - 2026-11-30
-
-### Added
-
-- **Small edits on your phone.** You can now change a label's text or barcode value from the phone, and edit document HTML/CSS in plain text fields. Everything else still stays on a computer.
