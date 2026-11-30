@@ -45,6 +45,8 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+## [2026.1130.5] - 2026-11-30
+
 ### Fixed
 
 - **Switching labels no longer crashes the canvas.** Labels whose frames hold a different number of elements now render correctly.
@@ -72,13 +74,3 @@ Only use the headings you actually have entries for.
 ### Added
 
 - **Small edits on your phone.** You can now change a label's text or barcode value from the phone, and edit document HTML/CSS in plain text fields. Everything else still stays on a computer.
-
-## [2026.1130.0] - 2026-11-30
-
-### Fixed
-
-- **Nested label fields work when you print.** Names like `customer.name`, formatting helpers and repeating blocks now reach the printed label, not just the sample data.
-- **No accidental double prints.** Retrying a print request with the same key reports the original job instead of printing the label again.
-- **Barcode output is correct.** 2-D codes keep their shape, and QR codes sent to receipt printers are framed properly.
-- **Deep-link data prints as entered.** Labels opened from a link use that link's records rather than the template's sample data.
-- **Sharing and settings stay in sync.** Fewer stale screens after switching templates, safer account recovery, and clearer errors when a server can't be reached.
