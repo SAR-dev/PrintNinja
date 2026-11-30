@@ -45,6 +45,8 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+## [2026.1130.3] - 2026-11-30
+
 ### Added
 
 - **See your sample values on a phone.** The label preview now switches between filled sample data and the raw template fields, so you can see what each value fills in.
@@ -98,14 +100,3 @@ Only use the headings you actually have entries for.
 - **PDF417 looks right.** Rectangular codes no longer get squashed; the preview and the printed symbol keep the same proportions.
 - **The current guide is easier to spot.** The docs sidebar now marks the page you are reading.
 - **No surprise theme switch.** The public pages stay light even when your device is set to dark mode.
-
-## [2026.1127.2] - 2026-11-27
-
-### Changed
-
-- **One workspace for both template kinds.** Label templates now open in the same resizable workspace as documents: page setup, sample data and data fields on the left, Elements / Properties / README / Preview tabs beside a zoomable canvas. The layout toggle works for labels too.
-- **Same designer on tablets and phones.** Tablets get the label tabs and settings sheet documents already had; phones get a read-only section picker for the label preview, sample data and README.
-
-### Fixed
-
-- **Prepared label previews keep up.** Choose the printer beside the canvas, turn on Prepared preview and the dots refresh as you edit; pages are labelled, sized in millimetres, and large labels no longer lose their preview.

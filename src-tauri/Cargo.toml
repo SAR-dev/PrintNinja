@@ -1,6 +1,6 @@
 [package]
 name = "printninja"
-version = "2026.1130.2"
+version = "2026.1130.3"
 description = "Cross-platform silent print app"
 authors = ["PrintNinja"]
 edition = "2021"
