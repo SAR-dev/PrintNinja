@@ -45,6 +45,14 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+### Fixed
+
+- **Nested label fields work when you print.** Names like `customer.name`, formatting helpers and repeating blocks now reach the printed label, not just the sample data.
+- **No accidental double prints.** Retrying a print request with the same key reports the original job instead of printing the label again.
+- **Barcode output is correct.** 2-D codes keep their shape, and QR codes sent to receipt printers are framed properly.
+- **Deep-link data prints as entered.** Labels opened from a link use that link's records rather than the template's sample data.
+- **Sharing and settings stay in sync.** Fewer stale screens after switching templates, safer account recovery, and clearer errors when a server can't be reached.
+
 ## [2026.1129.0] - 2026-11-29
 
 ### Added
