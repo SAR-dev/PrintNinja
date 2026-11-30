@@ -45,6 +45,10 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+### Added
+
+- **Small edits on your phone.** You can now change a label's text or barcode value from the phone, and edit document HTML/CSS in plain text fields. Everything else still stays on a computer.
+
 ## [2026.1130.0] - 2026-11-30
 
 ### Fixed
