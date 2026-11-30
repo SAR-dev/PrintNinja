@@ -985,6 +985,7 @@ describe("Label (scene) track", () => {
       printers?: (typeof defaultPrinters)[number][];
       printerId?: string;
       dataUrl?: string;
+      dataJson?: string;
       labelPrint?: () => unknown;
     } = {},
   ) => {
@@ -998,6 +999,7 @@ describe("Label (scene) track", () => {
       // the label repeat math must start from one sheet.
       records: 1,
       dataUrl: opts.dataUrl ?? "",
+      dataJson: opts.dataJson ?? "",
     });
     invoke.mockImplementation(async (cmd: string) => {
       if (cmd === "list_printers" || cmd === "enumerate_system_printers")
@@ -1137,6 +1139,20 @@ describe("Label (scene) track", () => {
     // The sheet count follows the record: one sample object, one sheet.
     expect(screen.getByText(/Finished in 0\.300 s/)).toBeInTheDocument();
     expect(invoke).not.toHaveBeenCalledWith("print_html");
+  });
+
+  it("sends inline deep-link records as data, not as a test print", async () => {
+    const records = { order: { id: "77" } };
+    await scenePage({ dataJson: JSON.stringify(records) });
+    fireEvent.click(screen.getByRole("button", { name: /^Print$/ }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "label_print",
+        expect.objectContaining({
+          req: expect.objectContaining({ test: false, data: records }),
+        }),
+      ),
+    );
   });
 
   it("warns when the label job is only partially confirmed", async () => {

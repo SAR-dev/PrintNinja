@@ -158,11 +158,6 @@ export function useTemplateSync(
   const handleVisibilityChange = async (makePublic: boolean) => {
     if (!doc.currentTemplateDbId || offline) return;
     const currentTemplateDbId = doc.currentTemplateDbId;
-    const row = await getLocalTemplate(currentTemplateDbId);
-    if (isReadOnly(row)) return;
-    const serverId = row.server_id ?? row.remote_id;
-    if (!serverId) return;
-    setPending("visibility");
     /** Write the publish state onto the local row too: the switch is the
      * source of truth on screen, but after a relogin the row is rebuilt
      * from the DB — state-only updates made this vanish back to private. */
@@ -182,6 +177,11 @@ export function useTemplateSync(
       }
     };
     try {
+      const row = await getLocalTemplate(currentTemplateDbId);
+      if (isReadOnly(row)) return;
+      const serverId = row.server_id ?? row.remote_id;
+      if (!serverId) return;
+      setPending("visibility");
       let id = serverId;
       if (row.base_revision == null) {
         const content = await doc.buildContent();

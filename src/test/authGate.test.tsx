@@ -134,6 +134,9 @@ describe("normalizeServiceUrl", () => {
   });
 
   it("rejects anything else", () => {
+    expect(normalizeServiceUrl("https://print.example.com/app?x=1#frag")).toBe(
+      "https://print.example.com",
+    );
     expect(normalizeServiceUrl("")).toBeNull();
     expect(normalizeServiceUrl("print.example.com")).toBeNull();
     expect(normalizeServiceUrl("ftp://print.example.com")).toBeNull();

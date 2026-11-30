@@ -2709,6 +2709,56 @@ async fn scene_job_prints_the_label_track_and_reports_it() {
     assert_eq!(source, "api");
 }
 
+/// Scene jobs reserve the idempotency key atomically with their row,
+/// exactly like document jobs: a replay reports the winner instead of
+/// printing the label twice.
+#[tokio::test]
+async fn scene_job_replays_an_idempotency_key_without_printing_twice() {
+    let db = setup();
+    let (port, _job) = zebra_loopback().await;
+    seed_zebra_and_badge(&db, port);
+    let body = serde_json::json!({
+        "template": "Badge",
+        "printer": "Zebra",
+        "data": [{"name": "M8"}]
+    })
+    .to_string();
+
+    let send = || async {
+        router(&db)
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/print")
+                    .header("content-type", "application/json")
+                    .header("idempotency-key", "badge-1042")
+                    .body(axum::body::Body::from(body.clone()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    };
+
+    let first = send().await;
+    assert_ne!(first.status(), StatusCode::ACCEPTED);
+    let replay = send().await;
+    assert_eq!(replay.status(), StatusCode::OK);
+    let text = axum::body::to_bytes(replay.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&text).unwrap();
+    assert_eq!(body["status"], "duplicate", "{body}");
+    assert!(body["job_id"].is_string(), "{body}");
+
+    let count: i64 = db
+        .lock()
+        .unwrap()
+        .connection()
+        .query_row("SELECT COUNT(*) FROM print_jobs", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(count, 1, "one reservation, one printed label");
+}
+
 /// `format` is refused, never guessed: an unknown value and a known
 /// value on the wrong track each get their own code, on both tracks.
 #[tokio::test]

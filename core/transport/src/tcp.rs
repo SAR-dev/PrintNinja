@@ -1,7 +1,7 @@
 //! Raw TCP / JetDirect (port 9100): the network transport.
 
 use std::io::{ErrorKind, Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::net::{TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
 use crate::{SendError, SendPlan, Transport, UnitReport};
@@ -15,11 +15,29 @@ pub struct TcpTransport {
 impl TcpTransport {
     /// Connect to `host:port`, giving up after `deadline`.
     pub fn connect(host: &str, port: u16, deadline: Duration) -> Result<Self, SendError> {
-        let addr: SocketAddr = format!("{host}:{port}")
-            .parse()
-            .map_err(|e| SendError::Connect(format!("invalid address: {e}")))?;
-        let stream = TcpStream::connect_timeout(&addr, deadline)
-            .map_err(|e| SendError::Connect(e.to_string()))?;
+        // Resolve hostnames as well as IP literals, then try each answer
+        // with the caller's timeout (IPv6 first, IPv4 as a fallback).
+        let addresses = (host, port)
+            .to_socket_addrs()
+            .map_err(|e| SendError::Connect(format!("cannot resolve {host}: {e}")))?;
+        let mut last_error = None;
+        let mut stream = None;
+        for addr in addresses {
+            match TcpStream::connect_timeout(&addr, deadline) {
+                Ok(s) => {
+                    stream = Some(s);
+                    break;
+                }
+                Err(e) => last_error = Some(e),
+            }
+        }
+        let stream = stream.ok_or_else(|| {
+            SendError::Connect(
+                last_error
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "no addresses to connect to".into()),
+            )
+        })?;
         // Paced writes must not be reassembled by Nagle: the profile's
         // chunk + pause *is* the pacing, and the app-level delay already
         // spaces the segments.
@@ -162,6 +180,14 @@ mod tests {
 
     fn connect(port: u16) -> TcpTransport {
         TcpTransport::connect("127.0.0.1", port, Duration::from_secs(2)).unwrap()
+    }
+
+    #[test]
+    fn hostnames_resolve_before_connecting() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let transport = TcpTransport::connect("localhost", port, Duration::from_secs(2));
+        assert!(transport.is_ok(), "localhost must resolve: {transport:?}");
     }
 
     #[test]

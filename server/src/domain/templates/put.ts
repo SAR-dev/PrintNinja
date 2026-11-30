@@ -146,13 +146,27 @@ export async function putTemplate(
   }
 
   const effectiveCss = css ?? existing.css;
+  // `contentSame` decides whether a content version is appended.
+  // `replaySafe` additionally requires every editable field to match:
+  // a stale guard with a renamed title is a conflict, not a replay that
+  // silently drops the user's edit.
   const contentSame =
     input.body === existing.body &&
     effectiveCss === existing.css &&
     track === existing.track &&
     sceneJson === existing.sceneJson;
+  const replaySafe =
+    contentSame &&
+    input.name.trim() === existing.name &&
+    (input.summary === undefined ? existing.summary : summary) ===
+      existing.summary &&
+    (input.readme === undefined ? existing.readme : (readme ?? "")) ===
+      existing.readme &&
+    (input.language ?? existing.language) === existing.language &&
+    input.pageWMm === existing.pageWMm &&
+    input.pageHMm === existing.pageHMm;
   if (input.ifRevision !== existing.revision) {
-    if (contentSame) {
+    if (replaySafe) {
       return { template: existing, status: 200, replayed: true };
     }
     throw new RevisionConflictError(existing.revision);

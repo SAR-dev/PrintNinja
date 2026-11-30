@@ -155,6 +155,20 @@ pub fn hmac_sha256_hex(secret: &str, body: &[u8]) -> String {
     hex::encode(mac.finalize().into_bytes())
 }
 
+/// Count a callback response's bytes without buffering more than the cap.
+/// The body is never rendered, so only the size matters; reading in chunks
+/// stops a hostile endpoint from forcing an unbounded allocation.
+async fn read_capped_body(mut resp: reqwest::Response) -> Result<usize, reqwest::Error> {
+    let mut total = 0usize;
+    while let Some(chunk) = resp.chunk().await? {
+        total += chunk.len();
+        if total > MAX_RESPONSE_BYTES {
+            return Ok(total);
+        }
+    }
+    Ok(total)
+}
+
 /// Extract a log-safe host identifier (host + truncated path) without query
 /// params or credentials. Never logs the full URL.
 fn log_host(url: &str) -> String {
@@ -163,8 +177,10 @@ fn log_host(url: &str) -> String {
             let host = parsed.host_str().unwrap_or("unknown");
             let path = parsed.path();
             // Truncate path to 64 chars for log safety
-            let path_trunc = if path.len() > 64 {
-                format!("{}...", &path[..64])
+            // Slice by chars, not bytes: a URL path with multibyte
+            // characters must not panic while logging a callback.
+            let path_trunc = if path.chars().count() > 64 {
+                format!("{}...", path.chars().take(64).collect::<String>())
             } else {
                 path.to_string()
             };
@@ -317,21 +333,20 @@ pub fn dispatch_callback(info: CallbackDispatch) {
                 Ok(resp) => {
                     let status = resp.status();
                     // Cap response body size to 64 KiB, never rendered, never follow redirects (already none)
-                    let body_result = resp.bytes().await;
+                    let body_result = read_capped_body(resp).await;
                     match body_result {
                         Ok(bytes) => {
-                            if bytes.len() > MAX_RESPONSE_BYTES {
+                            if bytes > MAX_RESPONSE_BYTES {
                                 tracing::warn!(
                                     job_id=%job_id,
                                     host=%log_h,
                                     attempt,
                                     status=%status,
-                                    bytes=%bytes.len(),
+                                    bytes=bytes,
                                     "callback response too large (cap {} KiB, ignored)",
                                     MAX_RESPONSE_BYTES / 1024
                                 );
-                            }
-                            if status.is_success() {
+                            } else if status.is_success() {
                                 tracing::info!(
                                     job_id=%job_id,
                                     host=%log_h,
@@ -523,6 +538,17 @@ mod tests {
             known,
             "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"
         );
+    }
+
+    #[test]
+    fn log_host_truncates_multibyte_paths_without_panicking() {
+        let long = "日本語/".repeat(40);
+        let url = format!("https://pos.example.com/{long}?secret=1");
+        let h = log_host(&url);
+        assert!(h.starts_with("pos.example.com/"));
+        assert!(h.ends_with("..."));
+        assert!(!h.contains("secret"));
+        assert!(h.chars().count() < 100);
     }
 
     #[test]

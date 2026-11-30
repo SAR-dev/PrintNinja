@@ -28,6 +28,7 @@ const REMOTE = {
   revision: 4,
   owner_handle: "ana",
   updated_at: "2026-01-01T00:00:00Z",
+  published_at: null as string | null,
 };
 
 function localRow(name: string) {
@@ -72,6 +73,18 @@ describe("downloadToLocal name clashes", () => {
       name: "Label",
       server_id: REMOTE.id,
       kind: "saved",
+    });
+  });
+
+  it("does not mark a private template as published", async () => {
+    mockBackend([localRow("Other")]);
+    await downloadToLocal(REMOTE.id, "own", "ana");
+    expect(invoke).toHaveBeenCalledWith("set_publish_info", {
+      req: {
+        id: 9,
+        remote_id: REMOTE.id,
+        published_at: null,
+      },
     });
   });
 

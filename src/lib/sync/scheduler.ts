@@ -187,6 +187,9 @@ export function createSyncScheduler(deps: SchedulerDeps) {
 
   function start(): void {
     if (started) return;
+    // `stop()` is not necessarily final: signing out and back in builds a
+    // new scheduler, but a caller may restart this one instead.
+    disposed = false;
     started = true;
     if (typeof window !== "undefined") {
       window.addEventListener("focus", onFocus);

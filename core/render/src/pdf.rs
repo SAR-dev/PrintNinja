@@ -121,7 +121,7 @@ pub fn render_pdf(pages: &[RasterPage]) -> Vec<u8> {
         out.extend_from_slice(format!("{} 0 obj\n", image_obj(i)).as_bytes());
         let image_body = format!(
             "<< /Type /XObject /Subtype /Image /Width {} /Height {} \
-             /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode \
+             /ColorSpace /DeviceGray /BitsPerComponent 1 /Decode [1 0] /Filter /FlateDecode \
              /Length {} >>\nstream\n",
             page.bitmap.width(),
             page.bitmap.height(),

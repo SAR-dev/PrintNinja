@@ -148,6 +148,9 @@ describe("CORS allow-list", () => {
     expect(allowed.headers["access-control-allow-origin"]).toBe(
       "http://localhost:1420",
     );
+    expect(allowed.headers["access-control-allow-headers"]).toContain(
+      "if-none-match",
+    );
 
     const denied = await app.inject({
       method: "OPTIONS",

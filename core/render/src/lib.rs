@@ -169,6 +169,18 @@ mod tests {
         golden_harness::assert_matches_golden("render/qr.bin", r.page().to_bytes());
     }
 
+    /// A 1-bit PDF image must invert samples: the renderer writes 1 for
+    /// ink, PDF reads 0 as black. `/Decode [1 0]` makes the page print
+    /// black-on-white instead of a solid black rectangle.
+    #[test]
+    fn pdf_images_invert_their_samples() {
+        let mut r = Renderer::new(203, 200, 100);
+        r.draw_text(2.0, 2.0, 40.0, 10.0, "INK", &pn_scene::TextStyle::default());
+        let pdf = render_pdf(&[RasterPage::new(r.into_page(), 20.0, 10.0)]);
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.contains("/Decode [1 0]"), "missing sample inversion");
+    }
+
     /// The same rendered page wrapped as a single-page PDF is pinned too:
     /// the document track's bytes must be as stable as the raster's.
     #[test]

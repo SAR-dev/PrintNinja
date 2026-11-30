@@ -66,6 +66,19 @@ impl ApiState {
 /// legitimate caller needs CORS, and a wildcard would let any web page on
 /// the LAN probe the API (ARCHITECTURE §9). `lan_access` still decides the
 /// bind address in the launcher; it does not change CORS here.
+/// The shared response for a replayed idempotency key: report the
+/// winner's job instead of printing a second copy.
+fn duplicate_job_response(id: i64) -> (StatusCode, Json<serde_json::Value>) {
+    (
+        StatusCode::OK,
+        Json(json!({
+            "status": "duplicate",
+            "message": "idempotency key already used; job not created",
+            "job_id": id.to_string()
+        })),
+    )
+}
+
 pub fn router_with_state(
     state: ApiState,
     lan_access: bool,
@@ -770,6 +783,7 @@ async fn print_job(
             source: "api",
             is_test: req.test.unwrap_or(false),
             requested_by_device_id: authed.device_id,
+            idempotency_key: idempotency_key.clone(),
             options: crate::label_pipeline::LabelPrintOptions {
                 orientation: settings
                     .get("orientation")
@@ -816,6 +830,9 @@ async fn print_job(
                     })),
                 ))
             }
+            // A replayed key never reaches the pipeline: the atomic
+            // reservation already found the winner's row.
+            Err(crate::error::AppError::DuplicateJob(id)) => Ok(duplicate_job_response(id)),
             // Pre-report failures (resolve, prepare, the delivery task
             // dying) keep the document path's rejection flow; the job row
             // is already closed `failed` by the runner.
@@ -926,14 +943,7 @@ async fn print_job(
         // Lost the insert race for this key: the unique index recorded the
         // winner's row before either request printed, so report that job
         // instead of printing again (P12). Duplicate must NOT fire a second callback.
-        Err(crate::error::AppError::DuplicateJob(id)) => Ok((
-            StatusCode::OK,
-            Json(json!({
-                "status": "duplicate",
-                "message": "idempotency key already used; job not created",
-                "job_id": id.to_string()
-            })),
-        )),
+        Err(crate::error::AppError::DuplicateJob(id)) => Ok(duplicate_job_response(id)),
         Err(e) => Err(ApiRejection::from(e)),
     }
 }

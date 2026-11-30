@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { ForbiddenError, InvalidRecoveryCodeError } from "../errors.js";
 import type { AuthDeps, UserRecord } from "../ports.js";
 import { assertValidPassword, handleKey } from "./shared.js";
@@ -41,21 +42,25 @@ export async function resetPassword(
   assertValidPassword("new_password", input.newPassword);
 
   const user = await deps.users.findByHandleKey(handleKey(input.handle));
-  if (
-    !user ||
-    !user.recoveryCodeHash ||
-    user.recoveryCodeHash !== deps.tokens.hashRecoveryCode(input.recoveryCode)
-  ) {
+  const presented = deps.tokens.hashRecoveryCode(input.recoveryCode);
+  const stored = user?.recoveryCodeHash;
+  const a = Buffer.from(stored ?? "", "utf8");
+  const b = Buffer.from(presented, "utf8");
+  const match = a.length === b.length && timingSafeEqual(a, b);
+  if (!user || !match) {
     throw new InvalidRecoveryCodeError();
   }
 
+  // Revoke sessions first. If a later write fails, the account is signed
+  // out but the old password still works; leaving stolen sessions valid
+  // after a password change would be far worse.
+  // No token hash is "" so nothing is kept: every device signs out.
+  const revoked = await deps.sessions.deleteOthersForUser(user.id, "");
   await deps.users.updatePasswordHash(
     user.id,
     await deps.hasher.hash(input.newPassword),
   );
   const { code, codeHash } = deps.tokens.generateRecoveryCode();
   await deps.users.setRecoveryCodeHash(user.id, codeHash);
-  // No token hash is "" so nothing is kept: every device signs out.
-  const revoked = await deps.sessions.deleteOthersForUser(user.id, "");
   return { recoveryCode: code, revoked };
 }

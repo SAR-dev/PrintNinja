@@ -88,7 +88,7 @@ export async function downloadToLocal(
     req: {
       id: created.id,
       remote_id: remote.id,
-      published_at: remote.updated_at,
+      published_at: remote.published_at ? remote.updated_at : null,
     },
   });
   if (origin === "saved") {

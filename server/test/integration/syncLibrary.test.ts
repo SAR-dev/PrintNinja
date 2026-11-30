@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ValidationError } from "../../src/domain/errors.js";
 import {
   afterAll,
   afterEach,
@@ -47,6 +48,53 @@ afterEach(async () => {
 
 const version = { createdBy: "manual" as const };
 const ALL = ["template", "dataset", "profile", "setting", "font"] as const;
+
+describe("printer profile uniqueness", () => {
+  it("rejects a second UUID for the same template and printer", async () => {
+    const deps = realDeps(stack.db);
+    const ownerId = randomUUID();
+    await stack.db.user.create({
+      data: {
+        id: ownerId,
+        handle: `prof-${ownerId.slice(0, 8)}`,
+        handleKey: `prof-${ownerId.slice(0, 8)}`,
+        passwordHash: "x",
+      },
+    });
+    const templateId = randomUUID();
+    await deps.templates.create(
+      {
+        id: templateId,
+        ownerId,
+        name: "P",
+        summary: "",
+        pageWMm: 100,
+        pageHMm: 150,
+        language: "html",
+        body: "<p>x</p>",
+        css: "",
+        readme: "",
+      },
+      version,
+    );
+    await deps.profiles.create({
+      id: randomUUID(),
+      ownerId,
+      templateId,
+      printerName: "desk",
+      settingsJson: "{}",
+    });
+    await expect(
+      deps.profiles.create({
+        id: randomUUID(),
+        ownerId,
+        templateId,
+        printerName: "desk",
+        settingsJson: "{}",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+});
 
 describe("merged library sync stream", () => {
   it("walks all five entities in sequence order with deletes as tombstones", async () => {

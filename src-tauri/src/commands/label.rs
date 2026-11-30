@@ -432,17 +432,18 @@ fn begin_label_job(
     source: &str,
     is_test: bool,
     requested_by_device_id: Option<&str>,
+    idempotency_key: Option<&str>,
 ) -> AppResult<i64> {
     let guard = db
         .lock()
         .map_err(|_| AppError::Internal("DB lock poisoned".into()))?;
     let conn = guard.connection();
     let settings = serde_json::json!({ "track": "scene", "copies": copies });
-    conn.execute(
+    match conn.execute(
         "INSERT INTO print_jobs (template_id, printer_id, source, status, copies,
                 settings_json, rendered_html, is_test, started_at, data_json,
-                requested_by_device_id)
-         VALUES (?1, ?2, ?3, 'printing', ?4, ?5, '', ?6, datetime('now'), ?7, ?8)",
+                requested_by_device_id, idempotency_key)
+         VALUES (?1, ?2, ?3, 'printing', ?4, ?5, '', ?6, datetime('now'), ?7, ?8, ?9)",
         rusqlite::params![
             template_id,
             printer_id,
@@ -451,10 +452,36 @@ fn begin_label_job(
             settings.to_string(),
             is_test as i64,
             records,
-            requested_by_device_id
+            requested_by_device_id,
+            idempotency_key
         ],
-    )?;
-    Ok(conn.last_insert_rowid())
+    ) {
+        Ok(_) => Ok(conn.last_insert_rowid()),
+        // Same atomic reservation as the document track: the unique
+        // index decides the winner before either request prints.
+        Err(rusqlite::Error::SqliteFailure(e, _))
+            if e.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
+                || e.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY =>
+        {
+            let existing: Option<i64> = idempotency_key.and_then(|key| {
+                conn.query_row(
+                    "SELECT id FROM print_jobs
+                     WHERE idempotency_key = ?1
+                       AND COALESCE(requested_by_device_id, '') = COALESCE(?2, '')",
+                    rusqlite::params![key, requested_by_device_id],
+                    |r| r.get(0),
+                )
+                .ok()
+            });
+            match existing {
+                Some(id) => Err(AppError::DuplicateJob(id)),
+                None => Err(AppError::Database(
+                    "scene job insert hit an unexpected unique constraint".into(),
+                )),
+            }
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// The job row's terminal state for a delivery result: the honest word
@@ -496,6 +523,9 @@ pub(crate) struct LabelJobRun {
     pub source: &'static str,
     pub is_test: bool,
     pub requested_by_device_id: Option<String>,
+    /// API callers reserve this key atomically with the job row, just
+    /// like document jobs, so a replay cannot print a second copy.
+    pub idempotency_key: Option<String>,
     pub options: LabelPrintOptions,
 }
 
@@ -536,6 +566,7 @@ pub(crate) async fn run_label_job(
             run.source,
             run.is_test,
             run.requested_by_device_id.as_deref(),
+            run.idempotency_key.as_deref(),
         )?,
     };
     let duration = |started: &Instant| started.elapsed().as_millis() as i64;
@@ -707,6 +738,7 @@ pub async fn label_print(
         source: "ui",
         is_test,
         requested_by_device_id: None,
+        idempotency_key: None,
         options: LabelPrintOptions {
             orientation: req.orientation,
             fit_mode: req.fit_mode,

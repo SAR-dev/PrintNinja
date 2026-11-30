@@ -568,6 +568,24 @@ describe("recovery code and password reset", () => {
     expect(login.user.id).toBe(user.id);
   });
 
+  it("signs every device out before changing the password", async () => {
+    const d = deps();
+    const { token, recoveryCode } = await registered(d);
+    d.users.updatePasswordHash = async () => {
+      throw new Error("database unavailable");
+    };
+    await expect(
+      resetPassword(d, {
+        handle: "Alice",
+        recoveryCode,
+        newPassword: "a brand new one",
+      }),
+    ).rejects.toThrow("database unavailable");
+    await expect(validateSession(d, token)).rejects.toBeInstanceOf(
+      UnauthorizedError,
+    );
+  });
+
   it("a recovery code works only once", async () => {
     const d = deps();
     const { recoveryCode } = await registered(d);

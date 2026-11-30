@@ -49,10 +49,13 @@ local.properties
 key.properties
 *.keystore
 *.jks
+# Local signing material (Windows PFX and Android keystores).
+scripts/certs/
 
 # Server (TypeScript service, REFACTORING.md Phase 1)
 server/dist
 server/src/infra/db/generated
+docs/index.md
 
 # Test reports
 playwright-report

@@ -199,8 +199,9 @@ impl FontSet {
             .unwrap_or(&self.fonts[0].1)
     }
 
-    /// The fallback chain for text in the given family: the primary
-    /// first, then every other font, in order.
+    /// The fallback chain for text in the given family: every other
+    /// loaded font, then the primary last so missing glyphs fall back
+    /// through it before the built-in font.
     pub fn chain(&self, family: Option<&str>) -> Vec<&Font> {
         let primary = self.primary(family);
         self.fonts

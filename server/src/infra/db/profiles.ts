@@ -2,6 +2,7 @@ import {
   NotFoundError,
   RevisionConflictError,
   RevisionRequiredError,
+  ValidationError,
 } from "../../domain/errors.js";
 import type {
   ProfileRepository,
@@ -84,6 +85,28 @@ export function createProfileRepository(db: DbClient): ProfileRepository {
         return toView(row);
       } catch (error: unknown) {
         if (isUniqueViolation(error)) {
+          // Prisma's meta.target is not guaranteed across adapters, so
+          // check the business key directly. A second UUID for the same
+          // (owner, template, printer) is a genuine duplicate; retrying
+          // as an update with this new id would loop forever.
+          const duplicate = await db.printerProfile.findFirst({
+            where: {
+              ownerId: input.ownerId,
+              templateId: input.templateId,
+              printerName: input.printerName,
+            },
+          });
+          if (duplicate) {
+            throw new ValidationError(
+              "A profile for this printer and template already exists",
+              [
+                {
+                  path: "printerName",
+                  message: "already has a profile for this template",
+                },
+              ],
+            );
+          }
           // A retried create racing the first: the row now
           // exists, so the caller retries as an update.
           throw new RevisionRequiredError();

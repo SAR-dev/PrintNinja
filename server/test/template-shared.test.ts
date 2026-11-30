@@ -36,6 +36,14 @@ describe("findRemoteRefs", () => {
     ["at-import with url()", '@import url("https://x/y.css");', ""],
     ["at-import with string", '@import "https://x/y.css";', ""],
     ["at-import in css", "", '@import "https://x/y.css";'],
+    ["srcset", '<img srcset="https://x/y.png 2x">', ""],
+    ["object data", '<object data="http://x/y"></object>', ""],
+    ["video poster", '<video poster="//cdn/x"></video>', ""],
+    [
+      "meta refresh",
+      '<meta http-equiv="refresh" content="0;url=https://x/y">',
+      "",
+    ],
   ];
   it.each(cases)("%s is rejected", (_name, body, css) => {
     const issues = findRemoteRefs(body, css);

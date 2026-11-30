@@ -42,6 +42,12 @@ export function useGlobalShortcuts({ onPalette, onHelp, onGoto }: Handlers) {
         return;
 
       if (pendingGoto.current != null) {
+        // The user may have focused a field after pressing `g`; the
+        // second key must type there, not navigate away.
+        if (isTypingTarget(e.target)) {
+          clearPending();
+          return;
+        }
         const handled = onGoto(e.key.toLowerCase());
         clearPending();
         if (handled) e.preventDefault();

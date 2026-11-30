@@ -21,6 +21,7 @@ import { assertBuildable, withVersion } from "./lib/version.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FILES = {
+	workspace: "Cargo.toml",
 	pkg: "package.json",
 	tauri: "src-tauri/tauri.conf.json",
 	cargo: "src-tauri/Cargo.toml",
@@ -117,14 +118,58 @@ function bumpCargoLock(text) {
 	return lines.join("\n");
 }
 
+// The virtualised core crates inherit their version from the workspace
+// root. Derive their package names from the member paths so a new crate
+// is picked up automatically instead of drifting out of the release.
+function workspaceCrateNames() {
+	const found = read(FILES.workspace).match(/\[workspace\][\s\S]*?members\s*=\s*\[([\s\S]*?)\]/);
+	if (!found) die(`${FILES.workspace}: no [workspace] members found`);
+	const names = [...found[1].matchAll(/"([^"]+)"/g)].map((m) => cargoTomlInfo(read(`${m[1]}/Cargo.toml`)));
+	if (names.some((n) => !n)) die("a workspace member has no [package] name");
+	return names;
+}
+
+function bumpWorkspaceToml(text) {
+	const lines = text.split("\n");
+	let section = "";
+	let done = 0;
+	lines.forEach((line, i) => {
+		const t = line.trim();
+		if (/^\[.*\]$/.test(t)) section = t;
+		else if (section === "[workspace.package]" && /^version\s*=/.test(t)) {
+			lines[i] = line.replace(/^(\s*version\s*=\s*")[^"]+(")/, (_, a, b) => `${a}${version}${b}`);
+			done++;
+		}
+	});
+	if (done !== 1) die(`${FILES.workspace}: expected one [workspace.package] version, found ${done}`);
+	return lines.join("\n");
+}
+
+function bumpWorkspaceLock(text, names) {
+	const lines = text.split("\n");
+	const remaining = new Set(names);
+	lines.forEach((line, i) => {
+		if (line.trim() !== "[[package]]") return;
+		const name = (lines[i + 1] || "").trim().match(/^name\s*=\s*"([^"]+)"$/)?.[1];
+		if (!name || !remaining.has(name)) return;
+		const vline = i + 2;
+		if (!/^\s*version\s*=/.test(lines[vline] || "")) return;
+		lines[vline] = lines[vline].replace(/^(\s*version\s*=\s*")[^"]+(")/, (_, a, b) => `${a}${version}${b}`);
+		remaining.delete(name);
+	});
+	if (remaining.size) die(`${FILES.lock}: missing workspace crate entries: ${[...remaining].join(", ")}`);
+	return lines.join("\n");
+}
+
 const crate = cargoTomlInfo(read(FILES.cargo));
 if (!crate) die(`could not read the crate name from ${FILES.cargo}`);
 
 const updated = {
+	[FILES.workspace]: bumpWorkspaceToml(read(FILES.workspace)),
+	[FILES.lock]: bumpWorkspaceLock(bumpCargoLock(read(FILES.lock)), workspaceCrateNames()),
 	[FILES.pkg]: replaceOnce(read(FILES.pkg), /^(\s*"version"\s*:\s*")[^"]+(")/m, FILES.pkg),
 	[FILES.tauri]: withVersion(read(FILES.tauri), version),
 	[FILES.cargo]: bumpCargoToml(read(FILES.cargo)),
-	[FILES.lock]: bumpCargoLock(read(FILES.lock)),
 	[FILES.layout]: replaceOnce(read(FILES.layout), /("v)\d+\.\d+\.\d+(")/, FILES.layout),
 	// The shields.io version badge at the top of the README.
 	[FILES.readme]: replaceOnce(read(FILES.readme), /(badge\/version-)\d+\.\d+\.\d+(-e43636)/, FILES.readme),

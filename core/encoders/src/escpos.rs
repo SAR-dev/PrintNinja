@@ -180,15 +180,32 @@ fn emit(el: &Placed, ctx: &NativeCtx, out: &mut Vec<u8>) {
             out.extend_from_slice(&[0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]);
             out.extend_from_slice(&[0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x03]);
             out.extend_from_slice(&[0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x33]);
-            let payload = format!("P{value}");
-            out.extend_from_slice(&[0x1D, 0x28, 0x6B, payload.len() as u8, 0x00, 0x31, 0x50]);
-            out.extend_from_slice(payload.as_bytes());
+            out.extend_from_slice(&qr_store_command(value));
             out.extend_from_slice(&[0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30, 0x32, 0x30]);
         }
         // Lines, rects and images: refused by the shared check (ESC/POS
         // cannot place a shape at a point), nothing to emit.
         PlacedKind::Line { .. } | PlacedKind::Rect { .. } | PlacedKind::Image { .. } => {}
     }
+}
+
+/// `GS ( k` store command for a model-2 QR. `pL/pH` count `cn + fn +
+/// data`, i.e. two bytes more than the payload; a single byte would
+/// silently truncate longer values.
+fn qr_store_command(value: &str) -> Vec<u8> {
+    let payload = format!("P{value}");
+    let n = payload.len() + 2;
+    let mut out = vec![
+        0x1D,
+        0x28,
+        0x6B,
+        (n & 0xFF) as u8,
+        ((n >> 8) & 0xFF) as u8,
+        0x31,
+        0x50,
+    ];
+    out.extend_from_slice(payload.as_bytes());
+    out
 }
 
 /// `ESC a` — 0 left, 1 center, 2 right.
@@ -204,6 +221,21 @@ fn align_byte(align: Align) -> u8 {
 mod tests {
     use super::*;
     use pn_render::Renderer;
+
+    #[test]
+    fn qr_store_length_counts_the_command_bytes() {
+        let cmd = qr_store_command("HELLO");
+        let payload_len = "PHELLO".len();
+        assert_eq!(cmd[3] as usize, payload_len + 2);
+        assert_eq!(cmd[4], 0);
+        assert_eq!(&cmd[7..], b"PHELLO");
+
+        let long = "x".repeat(300);
+        let cmd = qr_store_command(&long);
+        let n = long.len() + 3; // "P" + value + cn/fn
+        assert_eq!(cmd[3] as usize, n & 0xFF);
+        assert_eq!(cmd[4] as usize, n >> 8);
+    }
 
     /// The trailing feed and cut after every page.
     const TAIL: &[u8] = &[0x1B, 0x64, 0x03, 0x1D, 0x56, 0x00];

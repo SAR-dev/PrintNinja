@@ -70,7 +70,11 @@ export async function internalRoutes(
       }
       const [purgedSessions, purgedTombstones] = await Promise.all([
         purgeExpiredSessions(options.deps),
-        purgeOldTombstones(options.deps, new Date(), options.retentionDays),
+        purgeOldTombstones(
+          options.deps,
+          options.deps.clock.now(),
+          options.retentionDays,
+        ),
       ]);
       return {
         purged_sessions: purgedSessions,

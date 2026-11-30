@@ -13,6 +13,26 @@ import { toTemplateView, type PrismaTemplate } from "./views.js";
  * user_sync row lock), so a reader with a cursor never skips a record:
  * rows carry the number, and the number only moves forward.
  */
+/**
+ * Next cursor for a page. Normally the last emitted change's sequence;
+ * but when every row on the page was filtered out (e.g. a saved mirror
+ * whose template was unpublished), there is no emitted change. Advance
+ * past the smallest consumed sequence anyway, otherwise the client
+ * re-asks the same cursor forever.
+ */
+export function syncNextCursor(
+  cursor: bigint,
+  emitted: bigint[],
+  consumed: bigint[],
+): bigint {
+  if (emitted.length > 0) return emitted[emitted.length - 1];
+  let next: bigint | null = null;
+  for (const seq of consumed) {
+    if (seq > cursor && (next === null || seq < next)) next = seq;
+  }
+  return next ?? cursor;
+}
+
 export function createSyncRepository(db: DbClient) {
   return {
     async tombstoneFloor(userId: string): Promise<bigint> {
@@ -248,6 +268,15 @@ export function createSyncRepository(db: DbClient) {
       }
       const trimmed = page.slice(0, kept);
       const hasMore = streamHasMore || kept < page.length;
+      const consumedSeqs = [
+        ...templates.map((r) => r.changeSeq),
+        ...saved.map((r) => r.changeSeq),
+        ...datasets.map((r) => r.changeSeq),
+        ...profiles.map((r) => r.changeSeq),
+        ...settings.map((r) => r.changeSeq),
+        ...fonts.map((r) => r.changeSeq),
+        ...tombstones.map((r) => r.seq),
+      ];
 
       const changes: SyncChange[] = [];
       // One grouped query for every template on the page: the per-row
@@ -366,8 +395,11 @@ export function createSyncRepository(db: DbClient) {
 
       return {
         changes,
-        nextCursor:
-          trimmed.length > 0 ? trimmed[trimmed.length - 1].seq : query.cursor,
+        nextCursor: syncNextCursor(
+          query.cursor,
+          trimmed.map((candidate) => candidate.seq),
+          consumedSeqs,
+        ),
         hasMore,
       };
     },

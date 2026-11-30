@@ -39,7 +39,9 @@ export function normalizeServiceUrl(input: string): string | null {
     const u = new URL(trimmed);
     if (u.protocol !== "http:" && u.protocol !== "https:") return null;
     if (!u.hostname) return null;
-    return trimmed.replace(/\/+$/, "");
+    // Requests append `/v1/...` to this base, so a path, query or
+    // fragment here would produce malformed URLs downstream.
+    return u.origin;
   } catch {
     return null;
   }

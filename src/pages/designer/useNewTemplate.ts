@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { useCallback, useState } from "react";
 import { ApiError } from "@/lib/api/errors";
+import { describeError } from "@/lib/errors";
+import { isWebMode } from "@/lib/settings";
 import { notifySuccess, notifyError } from "@/lib/notify";
 import { newTemplateContent } from "@/lib/templates/defaultTemplate";
 import { createTemplateOnServer } from "@/lib/share/save";
@@ -112,7 +114,14 @@ export function useNewTemplate(deps: {
         setNewNameError(t("designer.toast_name_exists"));
         return;
       }
-      // Web mode / DB unavailable — keep in-memory fallback so UI stays usable.
+      // Only the browser preview has no local DB to persist to. On a
+      // real install a network/server failure must not fake success:
+      // an in-memory row would vanish on the next reload.
+      if (!isWebMode()) {
+        keepDialogOpen = true;
+        notifyError(describeError(e));
+        return;
+      }
       const id = deps.templates.length
         ? Math.max(...deps.templates.map((t) => t.id)) + 1
         : 1;
