@@ -126,8 +126,7 @@ function FitBadge({ x, y }: { x: number; y: number }) {
 }
 
 /** Why a value cannot be encoded in its symbology. */
-function symbolReason(kind: string, value: string): string {
-  const { t } = useTranslation();
+function symbolReason(kind: string, value: string, t: TFunction): string {
   if (value.trim() === "") return t("scene.sym_empty");
   if (kind === "ean13") return t("scene.sym_ean13");
   if (kind === "ean8") return t("scene.sym_ean8");
@@ -213,7 +212,7 @@ function BarcodeGlyph({
       ? t("scene.sym_pending_barcode", { kind })
       : enc === undefined
         ? t("scene.sym_encoding")
-        : symbolReason(kind, el.value);
+        : symbolReason(kind, el.value, t);
     return <Placeholder x={x} y={y} w={w} h={h} label={label} scale={scale} />;
   }
   const showText = el.show_text !== false;
@@ -288,7 +287,7 @@ function QrGlyph({
       ? t("scene.sym_pending_qr")
       : enc === undefined
         ? t("scene.sym_encoding")
-        : symbolReason("qr", el.value);
+        : symbolReason("qr", el.value, t);
     return <Placeholder x={x} y={y} w={h} h={h} label={label} scale={scale} />;
   }
   const cols = enc.side ?? 1;
