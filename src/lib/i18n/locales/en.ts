@@ -675,6 +675,12 @@ const en = {
     escpos_band_rows: "ESC/POS image band height (rows)",
     escpos_band_rows_hint:
       "ESC/POS only: how many image rows go in each raster command. Blank keeps the built-in default (256). If a test page prints a couple of stray characters instead of the image, try 64 or 24.",
+    binarization_mode: "Image conversion",
+    binarization_threshold_mode: "Threshold (crisp text)",
+    binarization_dither_mode: "Dither (photos)",
+    binarization_threshold: "Threshold",
+    binarization_threshold_hint:
+      "Applies to command-language (thermal) prints: threshold turns grey darker than this value into dots; dither spreads grey into a dot pattern. Ignored by PDF printers.",
     label_model: "Label model",
     label_model_auto: "Auto (language default)",
     label_model_hint:

@@ -643,6 +643,7 @@ pub async fn peer_render(
             None,
             &crate::transport::label_langs::tspl::TsplTuning::default(),
             &crate::transport::escpos::EscPosTuning::default(),
+            &crate::render::raster::Binarization::default(),
         ),
     )
     .await;

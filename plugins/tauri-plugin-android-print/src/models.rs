@@ -27,6 +27,13 @@ pub struct HtmlToRasterRequest {
     pub html: String,
     pub width_px: u32,
     pub height_px: u32,
+    /// "threshold" (default) or "dither"; unknown values fall back to
+    /// threshold.
+    #[serde(default)]
+    pub binarization_mode: Option<String>,
+    /// Midpoint for threshold mode; ignored by dither. Defaults to 128.
+    #[serde(default)]
+    pub threshold: Option<u8>,
 }
 
 /// The packed-dot file the Kotlin `htmlToRaster` command wrote. The caller

@@ -688,6 +688,12 @@ const ja: Translation = {
     escpos_band_rows: "ESC/POS画像バンドの高さ (行)",
     escpos_band_rows_hint:
       "ESC/POS専用: 1回のラスターコマンドで送る画像の行数。空欄なら組み込み既定値 (256) が使われます。テストページが画像ではなく数文字しか印刷されない場合は、64 または 24 をお試しください。",
+    binarization_mode: "画像変換",
+    binarization_threshold_mode: "閾値 (文字をくっきり)",
+    binarization_dither_mode: "ディザ (写真向け)",
+    binarization_threshold: "閾値",
+    binarization_threshold_hint:
+      "コマンド言語 (熱転写) 印刷に適用されます。閾値モードではこの値より暗いグレーをドットにします。ディザモードではグレーをドットパターンに展開します。PDFプリンターには無視されます。",
     label_model: "ラベルモデル",
     label_model_auto: "自動（言語の既定値）",
     label_model_hint:

@@ -31,6 +31,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Base64
 import android.util.Log
+import kotlin.math.roundToInt
 import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -70,21 +71,54 @@ import kotlin.math.roundToLong
  * and must stay testable in a plain JVM unit test where an `Activity`
  * cannot be constructed.
  */
-fun dotsFromArgb(pixels: IntArray, widthPx: Int, heightPx: Int): ByteArray {
+fun dotsFromArgb(pixels: IntArray, widthPx: Int, heightPx: Int): ByteArray =
+    dotsFromArgbConfigured(pixels, widthPx, heightPx, "threshold", 128)
+
+fun dotsFromArgbConfigured(
+    pixels: IntArray,
+    widthPx: Int,
+    heightPx: Int,
+    mode: String?,
+    threshold: Int,
+): ByteArray {
     require(pixels.size == widthPx * heightPx) { "pixel array must be width * height" }
     val bytesPerRow = (widthPx + 7) / 8
     val dots = ByteArray(heightPx * bytesPerRow)
+
+    // Build a luminance buffer, optionally dithering it with Floyd-Steinberg.
+    val lum = IntArray(widthPx * heightPx)
+    for (i in pixels.indices) {
+        val p = pixels[i]
+        val r = (p shr 16) and 0xFF
+        val g = (p shr 8) and 0xFF
+        val b = p and 0xFF
+        lum[i] = (0.299 * r + 0.587 * g + 0.114 * b).roundToInt()
+    }
+    val dither = mode.equals("dither", ignoreCase = true)
+    if (dither) {
+        for (y in 0 until heightPx) {
+            for (x in 0 until widthPx) {
+                val i = y * widthPx + x
+                val old = lum[i].coerceIn(0, 255)
+                val q = if (old < threshold) 0 else 255
+                lum[i] = q
+                val err = old - q
+                if (x + 1 < widthPx) lum[i + 1] += err * 7 / 16
+                if (y + 1 < heightPx) {
+                    if (x > 0) lum[i + widthPx - 1] += err * 3 / 16
+                    lum[i + widthPx] += err * 5 / 16
+                    if (x + 1 < widthPx) lum[i + widthPx + 1] += err * 1 / 16
+                }
+            }
+        }
+    }
     for (y in 0 until heightPx) {
         val rowBase = y * bytesPerRow
         for (x in 0 until widthPx) {
-            val p = pixels[y * widthPx + x]
-            val r = (p shr 16) and 0xFF
-            val g = (p shr 8) and 0xFF
-            val b = p and 0xFF
-            val lum = (0.299 * r + 0.587 * g + 0.114 * b).roundToLong()
-            if (lum < 128) {
-                // The stdlib has no `Byte or Byte`: widen to Int for the OR.
-                dots[rowBase + x / 8] = (dots[rowBase + x / 8].toInt() or (1 shl (7 - x % 8))).toByte()
+            val value = lum[y * widthPx + x]
+            if (value < threshold) {
+                dots[rowBase + x / 8] =
+                    (dots[rowBase + x / 8].toInt() or (1 shl (7 - x % 8))).toByte()
             }
         }
     }
@@ -142,6 +176,8 @@ fun renderDots(
     html: String,
     widthPx: Int,
     heightPx: Int,
+    binarizationMode: String? = null,
+    threshold: Int? = null,
     onSettled: (Result<RenderedDots>) -> Unit,
 ) {
     val config = Configuration(context.resources.configuration)
@@ -202,7 +238,7 @@ fun renderDots(
                             return@evaluateJavascript
                         }
                         try {
-                            val rendered = captureDots(v, widthPx, heightPx, sheets)
+                            val rendered = captureDots(v, widthPx, heightPx, sheets, binarizationMode, threshold)
                             files = rendered
                             settle(Result.success(RenderedDots(rendered)))
                         } catch (e: Exception) {
@@ -242,7 +278,7 @@ fun renderDots(
  * The files come back in sheet order. On failure every partial file is
  * deleted and the view is released, so nothing leaks into the cache dir.
  */
-private fun captureDots(view: WebView, widthPx: Int, heightPx: Int, sheets: Int): List<File> {
+private fun captureDots(view: WebView, widthPx: Int, heightPx: Int, sheets: Int, mode: String? = null, threshold: Int? = null): List<File> {
     val files = ArrayList<File>(sheets)
     try {
         view.measure(
@@ -266,7 +302,9 @@ private fun captureDots(view: WebView, widthPx: Int, heightPx: Int, sheets: Int)
                 files.add(file)
                 val slice = IntArray(widthPx * heightPx)
                 System.arraycopy(pixels, k * widthPx * heightPx, slice, 0, widthPx * heightPx)
-                FileOutputStream(file).use { it.write(dotsFromArgb(slice, widthPx, heightPx)) }
+                FileOutputStream(file).use {
+                    it.write(dotsFromArgbConfigured(slice, widthPx, heightPx, mode, threshold ?: 128))
+                }
             }
         } finally {
             bmp.recycle()
@@ -322,6 +360,8 @@ class HtmlToRasterArgs {
     var html: String? = null
     var widthPx: Int? = null
     var heightPx: Int? = null
+    var binarizationMode: String? = null
+    var threshold: Int? = null
 }
 
 @InvokeArg
@@ -687,7 +727,7 @@ class AndroidPrintPlugin(private val activity: Activity) : Plugin(activity) {
             return invoke.reject("widthPx and heightPx must be at least 1")
         }
 
-        renderDots(activity, html, widthPx, heightPx) {
+        renderDots(activity, html, widthPx, heightPx, args.binarizationMode, args.threshold) {
             if (it.isSuccess) {
                 val files = it.getOrThrow().files
                 val paths = org.json.JSONArray()

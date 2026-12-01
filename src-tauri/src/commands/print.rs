@@ -231,7 +231,9 @@ pub trait JobRenderer: Send + Sync {
         final_html: &str,
         w_px: usize,
         h_px: usize,
+        binarization: &crate::render::raster::Binarization,
     ) -> anyhow::Result<(Vec<crate::render::raster::RasterImage>, u32)> {
+        let _ = binarization;
         let (raster, sheets) = self.rasterize(final_html, w_px, h_px).await?;
         Ok((vec![raster], sheets))
     }
@@ -257,6 +259,7 @@ pub trait JobRenderer: Send + Sync {
         label_gap_mm: Option<f64>,
         tspl: &crate::transport::label_langs::tspl::TsplTuning,
         escpos: &crate::transport::escpos::EscPosTuning,
+        binarization: &crate::render::raster::Binarization,
     ) -> anyhow::Result<(Vec<u8>, &'static str)> {
         match language {
             crate::transport::PrinterLanguage::Pdf => self
@@ -274,7 +277,7 @@ pub trait JobRenderer: Send + Sync {
                 // so one mm of design is one mm of label at this dpi.
                 let raster_html = crate::render::layout::fit_to_dots(final_html, w_px, paper_w_mm);
                 let (rasters, sheets) = self
-                    .rasterize_sheets(&raster_html, w_px, h_px)
+                    .rasterize_sheets(&raster_html, w_px, h_px, binarization)
                     .await?;
                 // Renderers that cannot capture every sheet still refuse
                 // loudly, so a job is never printed with sheets missing.
@@ -338,8 +341,10 @@ impl JobRenderer for PdfRenderer {
         final_html: &str,
         w_px: usize,
         h_px: usize,
+        binarization: &crate::render::raster::Binarization,
     ) -> anyhow::Result<(Vec<crate::render::raster::RasterImage>, u32)> {
-        self.html_to_rasters(final_html, w_px, h_px).await
+        self.html_to_rasters(final_html, w_px, h_px, binarization)
+            .await
     }
 }
 
@@ -1693,6 +1698,10 @@ async fn run_stages(
     // app no longer ships a PDF rasteriser.
     let tspl_tuning = printer.as_ref().map(|p| p.tspl).unwrap_or_default();
     let escpos_tuning = printer.as_ref().map(|p| p.escpos).unwrap_or_default();
+    let binarization = printer
+        .as_ref()
+        .map(|p| p.binarization)
+        .unwrap_or_default();
     let sheet_refusal = if req.pdf.as_ref().is_some_and(|p| !p.is_empty()) {
         None
     } else {
@@ -1813,6 +1822,7 @@ async fn run_stages(
                                 printer.as_ref().and_then(|p| p.label_gap_mm),
                                 &tspl_tuning,
                                 &escpos_tuning,
+                                &binarization,
                             )
                             .await
                             .map(|(b, m)| (b, m.to_string()))

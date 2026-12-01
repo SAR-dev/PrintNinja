@@ -350,23 +350,28 @@ impl PdfRenderer {
         html: &str,
         w_px: usize,
         h_px: usize,
+        binarization: &crate::render::raster::Binarization,
     ) -> Result<(Vec<crate::render::raster::RasterImage>, u32)> {
         tracing::debug!(w_px, h_px, "rasterizing for a command-language printer");
         let html_path = self.write_job_html(html).await?;
 
         #[cfg(windows)]
-        let result = self.webview2_screenshot(&html_path, html, w_px, h_px).await;
+        let result = self
+            .webview2_screenshot(&html_path, html, w_px, h_px, binarization)
+            .await;
 
         // Same Chromium as the PDF path: --screenshot at the exact label
         // size, then the shared PNG thresholding below.
         #[cfg(target_os = "linux")]
-        let result = self.chromium_screenshot(&html_path, html, w_px, h_px).await;
+        let result = self
+            .chromium_screenshot(&html_path, html, w_px, h_px, binarization)
+            .await;
 
         // The system WebView measures the page at the head's own
         // resolution and thresholds on the device (PLAN §4). It runs no
         // evaluate, so the sheet count is the static one.
         #[cfg(target_os = "android")]
-        let result = Self::android_webview_raster(html, w_px, h_px).await;
+        let result = Self::android_webview_raster(html, w_px, h_px, binarization).await;
 
         #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
         let result = Err(anyhow!(
@@ -449,6 +454,7 @@ impl PdfRenderer {
         html: &str,
         w_px: usize,
         h_px: usize,
+        binarization: &crate::render::raster::Binarization,
     ) -> Result<(Vec<crate::render::raster::RasterImage>, u32)> {
         use tauri_plugin_android_print::AndroidPrintExt;
 
@@ -460,6 +466,8 @@ impl PdfRenderer {
             html: html.to_string(),
             width_px: w_px as u32,
             height_px: h_px as u32,
+            binarization_mode: Some(format!("{:?}", binarization.mode).to_lowercase()),
+            threshold: Some(binarization.threshold),
         };
         let res = tokio::time::timeout(
             ANDROID_RENDER_DEADLINE,
@@ -516,6 +524,7 @@ impl PdfRenderer {
         html: &str,
         w_px: usize,
         h_px: usize,
+        binarization: &crate::render::raster::Binarization,
     ) -> Result<(Vec<crate::render::raster::RasterImage>, u32)> {
         // The static sheet count, for the paths that have no evaluate
         // channel (one-shot Edge below); the persistent CDP branch
@@ -542,7 +551,7 @@ impl PdfRenderer {
                     tokio::fs::write(&png_path, &bytes).await?;
                     crate::metrics::count_browser_render(true);
                     tracing::info!(edge_ms, persistent = true, "rendered screenshot with Edge");
-                    let decoded = png_to_rasters(&png_path, sheets);
+                    let decoded = png_to_rasters(&png_path, sheets, binarization);
                     debug_copy(png_path, self.cache_dir.join("last-render.png"), true);
                     return decoded
                         .map(|rasters| (rasters, sheets))
@@ -649,7 +658,7 @@ impl PdfRenderer {
         );
 
         let rasters =
-            png_to_rasters(&png_path, sheets).map_err(|e| anyhow!("screenshot decode: {e}"))?;
+            png_to_rasters(&png_path, sheets, binarization).map_err(|e| anyhow!("screenshot decode: {e}"))?;
 
         // Keep the newest screenshot next to last-render.pdf for debugging;
         // the per-job file is removed either way.
@@ -849,6 +858,7 @@ impl PdfRenderer {
         html: &str,
         w_px: usize,
         h_px: usize,
+        binarization: &crate::render::raster::Binarization,
     ) -> Result<(Vec<crate::render::raster::RasterImage>, u32)> {
         // The static sheet count, for the one-shot Chromium path below;
         // the persistent CDP branch reports the browser's own count.
@@ -875,7 +885,7 @@ impl PdfRenderer {
                         persistent = true,
                         "rendered screenshot with Chromium"
                     );
-                    let decoded = png_to_rasters(&png_path, sheets);
+                    let decoded = png_to_rasters(&png_path, sheets, binarization);
                     debug_copy(png_path, self.cache_dir.join("last-render.png"), true);
                     return decoded
                         .map(|rasters| (rasters, sheets))
@@ -931,7 +941,7 @@ impl PdfRenderer {
         }
         tracing::info!("rendered screenshot with Chromium");
         let rasters =
-            png_to_rasters(&png_path, sheets).map_err(|e| anyhow!("screenshot decode: {e}"))?;
+            png_to_rasters(&png_path, sheets, binarization).map_err(|e| anyhow!("screenshot decode: {e}"))?;
         debug_copy(png_path, self.cache_dir.join("last-render.png"), true);
         Ok((rasters, sheets))
     }
@@ -1586,7 +1596,7 @@ pub fn sweep_leftover_edge_profiles(dir: &std::path::Path, min_age: std::time::D
 /// platform.
 #[cfg(any(windows, target_os = "linux", test))]
 fn png_to_raster(path: &std::path::Path) -> Result<crate::render::raster::RasterImage> {
-    png_to_rasters(path, 1)?
+    png_to_rasters(path, 1, &crate::render::raster::Binarization::default())?
         .pop()
         .ok_or_else(|| anyhow::anyhow!("PNG decoder returned no raster"))
 }
@@ -1595,7 +1605,11 @@ fn png_to_raster(path: &std::path::Path) -> Result<crate::render::raster::Raster
 /// `.pn-sheet`. Slicing after decoding keeps single-sheet output identical to
 /// [`png_to_raster`] and avoids decoding the same pixels N times.
 #[cfg(any(windows, target_os = "linux", test))]
-fn png_to_rasters(path: &std::path::Path, sheets: u32) -> Result<Vec<crate::render::raster::RasterImage>> {
+fn png_to_rasters(
+    path: &std::path::Path,
+    sheets: u32,
+    binarization: &crate::render::raster::Binarization,
+) -> Result<Vec<crate::render::raster::RasterImage>> {
     use crate::render::raster::RasterImage;
 
     let file = std::fs::File::open(path)?;
@@ -1644,7 +1658,14 @@ fn png_to_rasters(path: &std::path::Path, sheets: u32) -> Result<Vec<crate::rend
         let start = k * sheet_h * width;
         let end = start + sheet_h * width;
         let mut raster = RasterImage::new(width, sheet_h);
-        raster.threshold(&gray[start..end], width, sheet_h, 128);
+        match binarization.mode {
+            crate::render::raster::BinarizationMode::Threshold => {
+                raster.threshold(&gray[start..end], width, sheet_h, binarization.threshold);
+            }
+            crate::render::raster::BinarizationMode::Dither => {
+                raster.floyd_steinberg(&gray[start..end], width, sheet_h);
+            }
+        }
         out.push(raster);
     }
     Ok(out)
@@ -1969,7 +1990,7 @@ mod tests {
         // 2×3: black row, white row, black row.
         let data = [0, 0, 0, 255, 255, 255, 0, 0, 0];
         let path = write_png(&dir, png::ColorType::Rgb, 2, 3, &data);
-        let rasters = png_to_rasters(&path, 3).expect("slice");
+        let rasters = png_to_rasters(&path, 3, &crate::render::raster::Binarization::default()).expect("slice");
         let _ = std::fs::remove_file(&path);
 
         assert_eq!(rasters.len(), 3);
@@ -1983,7 +2004,7 @@ mod tests {
     fn a_screenshot_that_cannot_be_sliced_evenly_is_refused() {
         let dir = std::env::temp_dir();
         let path = write_png(&dir, png::ColorType::Rgb, 2, 3, &[0; 18]);
-        assert!(png_to_rasters(&path, 2).is_err());
+        assert!(png_to_rasters(&path, 2, &crate::render::raster::Binarization::default()).is_err());
         let _ = std::fs::remove_file(&path);
     }
 

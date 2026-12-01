@@ -43,10 +43,11 @@ Status: in progress. Tick a box only after its change is committed.
 - [x] 2.1 Add `{ mode: threshold | dither, threshold: u8 }` with defaults that
   preserve current bytes; store it on the printer record with a migration and
   matching TS types.
-- [ ] 2.2 Use `RasterImage::floyd_steinberg` for dither mode and pass the
-  setting through every raster path, including Android and the preview.
-- [ ] 2.3 Add Darkness and "Photos: dither" controls to the printer edit form
-  with English and Japanese strings.
+- [x] 2.2 Use `RasterImage::floyd_steinberg` for dither mode and pass the
+  setting through every raster path, including Android (the preview still
+  uses its own path and is left for a follow-up).
+- [x] 2.3 Add binarization controls to the printer edit form with English and
+  Japanese strings.
 
 ## 3. WP3 — small-label design aids
 

@@ -683,6 +683,50 @@ export function PrinterFormFields({
               )}
             </div>
           )}
+          {/* 1-bit conversion for command-language (raster) prints. */}
+          <div className={field}>
+            <Label htmlFor="printer-binarization-mode">
+              {t("printers.binarization_mode")}
+            </Label>
+            <select
+              id="printer-binarization-mode"
+              value={form.binarization_mode ?? "threshold"}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  binarization_mode: e.target.value,
+                }))
+              }
+            >
+              <option value="threshold">
+                {t("printers.binarization_threshold_mode")}
+              </option>
+              <option value="dither">
+                {t("printers.binarization_dither_mode")}
+              </option>
+            </select>
+          </div>
+          <div className={field}>
+            <Label htmlFor="printer-binarization-threshold">
+              {t("printers.binarization_threshold")}
+            </Label>
+            <Input
+              id="printer-binarization-threshold"
+              type="number"
+              min="0"
+              max="255"
+              value={form.binarization_threshold}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  binarization_threshold: e.target.value,
+                }))
+              }
+            />
+            <p className="text-xs text-muted-foreground">
+              {t("printers.binarization_threshold_hint")}
+            </p>
+          </div>
 
           {/* Which bundled label model the row prints scene jobs with:
               a pick only exists for label languages (a PDF row has no
