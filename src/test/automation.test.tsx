@@ -297,6 +297,12 @@ describe("Automation page", () => {
             "https://share.example/demo/print.html",
           ),
         );
+        // The API only answers browsers from this origin: the app records
+        // it before opening the page, so no server restart is needed.
+        expect(invoke).toHaveBeenCalledWith("set_setting", {
+          key: "api_demo_origin",
+          value: "https://share.example",
+        });
       } finally {
         (window as any).__TAURI_INTERNALS__ = undefined;
       }

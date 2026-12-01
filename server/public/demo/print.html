@@ -94,12 +94,40 @@
       .seg { border: 0; background: transparent; color: var(--muted); border-radius: 4px; padding: 5px 12px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: color 0.12s; }
       .seg:hover { color: var(--ink); }
       .seg.active { background: var(--accent); color: var(--accent-on); }
-      .status { font-size: 13px; font-weight: 500; }
-      .status.idle { color: var(--muted); }
-      .status.ok { color: var(--accent-on); background: var(--ink); padding: 1px 9px; border-radius: 999px; }
-      span.status.bad { color: var(--ink); background: var(--surface); border: 1px solid var(--ink); padding: 0 9px; border-radius: 999px; }
-      p.status.bad { display: block; color: var(--text); background: var(--accent-soft); border: 1px solid var(--line-strong); border-radius: 6px; padding: 10px 12px; font: 400 13px/1.5 var(--mono); }
-      .status.warn { color: var(--ink); background: var(--accent-soft); border: 1px solid var(--line); padding: 1px 9px; border-radius: 999px; }
+      /* Status pill: a dot plus a word, so the state reads without colour. */
+      .status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; line-height: 1; white-space: nowrap; }
+      .status.idle,
+      .status.checking,
+      .status.ok,
+      span.status.bad,
+      .status.warn { height: 28px; padding: 0 12px 0 10px; border-radius: 999px; border: 1px solid transparent; }
+      .status.idle::before,
+      .status.checking::before,
+      .status.ok::before,
+      span.status.bad::before,
+      .status.warn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+      .status.idle { color: var(--muted); background: var(--surface); border-color: var(--line-strong); }
+      .status.idle::before { background: transparent; border: 1.5px solid currentColor; }
+      .status.checking { color: var(--muted); background: var(--accent-soft); border-color: var(--line); }
+      .status.checking::before { animation: status-pulse 1s ease-in-out infinite; }
+      .status.ok { color: var(--accent-on); background: var(--ink); }
+      span.status.bad { color: var(--ink); background: var(--surface); border-color: var(--ink); }
+      p.status.bad { display: block; color: var(--text); background: var(--accent-soft); border: 1px solid var(--line-strong); border-radius: 6px; padding: 10px 12px; font: 400 13px/1.5 var(--mono); white-space: normal; }
+      .status.warn { color: var(--ink); background: var(--accent-soft); border-color: var(--line); }
+      @keyframes status-pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+      /* Connection status + Retry sit on the input's baseline, not under it. */
+      .status-wrap { display: inline-flex; align-items: center; gap: 8px; height: 40px; flex: none; }
+      .status-button {
+        display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 12px;
+        border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink);
+        font: inherit; font-size: 13px; font-weight: 500; line-height: 1; cursor: pointer;
+        transition: background 0.15s, border-color 0.15s;
+      }
+      .status-button:hover { background: var(--accent-soft); border-color: var(--ink); }
+      .status-button:active { background: var(--line); }
+      .status-button:disabled { opacity: 0.4; cursor: not-allowed; }
+      p.status.bad.conn-hint { margin: 14px 0 0; font: 400 13px/1.6 var(--font); }
       .result { font-size: 15px; }
       .mono { font-family: var(--mono); }
       .muted { color: var(--muted); }
@@ -148,10 +176,15 @@
               <input type="text" x-model="base" @input.debounce.600ms="checkConnection()" class="input mono" />
             </label>
             <button class="btn btn-primary" @click="loadLists()" :disabled="!apiOk || busy || checking">Load lists</button>
-            <span class="status" :class="checking ? 'status checking' : apiOk === null ? 'status idle' : apiOk ? 'status ok' : 'status bad'"
-                  x-text="checking ? 'checking…' : apiOk === null ? 'not checked' : apiOk ? 'reachable' : 'unreachable'"></span>
-            <button class="status-button" x-show="!checking && apiOk === false" @click="checkConnection()">Retry</button>
+            <div class="status-wrap">
+              <span class="status" :class="checking ? 'status checking' : apiOk === null ? 'status idle' : apiOk ? 'status ok' : 'status bad'"
+                    role="status" aria-live="polite"
+                    x-text="checking ? 'checking…' : apiOk === null ? 'not checked' : apiOk ? 'reachable' : 'unreachable'"></span>
+              <button type="button" class="status-button" x-show="!checking && apiOk === false" @click="checkConnection()">Retry</button>
+            </div>
           </div>
+          <!-- Why the check failed, in words a person can act on. -->
+          <p class="status bad conn-hint" x-show="!checking && apiOk === false && connError" x-text="connError"></p>
         </section>
 
         <!-- The job: printer, template, data, copies — like the Print page. -->
@@ -202,7 +235,8 @@
         </section>
 
         <!-- The result: job id, status, the real reason when it fails. -->
-        <section class="demo-card" x-show="job">
+        <template x-if="job">
+        <section class="demo-card">
           <h2>Result</h2>
           <p class="result" style="margin-bottom:0">
             Job <span class="mono" x-text="job.id"></span> —
@@ -215,6 +249,7 @@
           </p>
           <p class="status bad" x-show="job.error" x-text="job.error"></p>
         </section>
+        </template>
 
         <!-- Advanced: only needed when the page is opened from another
              device on the LAN (those calls must present a device token). -->
@@ -248,6 +283,7 @@
           apiOk: null,               // null = not checked yet
           checking: false,
           checkSeq: 0,               // ignores replies from an older address
+          connError: "",             // why the last check failed, for the hint
           printers: [],
           templates: [],
           printer: "",
@@ -267,15 +303,37 @@
           pollTimer: null,
 
           // ── helpers ──────────────────────────────────────────────
-          headers() {
-            const h = { "content-type": "application/json" };
+          // No content-type on plain GETs: with no custom headers the
+          // browser sends a simple cross-origin request and skips the
+          // preflight, which is one less thing between this page and the app.
+          headers(hasBody = false) {
+            const h = {};
+            if (hasBody) h["content-type"] = "application/json";
             if (this.token) h["authorization"] = `Bearer ${this.token}`;
             return h;
+          },
+          // Plain words for a failed probe. A thrown fetch means the browser
+          // refused or could not connect; the usual causes are listed.
+          describeFailure(res, err) {
+            const where = this.base.replace(/\/$/, "");
+            if (res) {
+              if (res.status === 401 || res.status === 403)
+                return `The app answered ${res.status}. From another device, paste its device token under Advanced.`;
+              return `The app at ${where} answered HTTP ${res.status}.`;
+            }
+            if (err && err.name === "TimeoutError")
+              return `No answer from ${where} within 4 seconds. Check the address and port.`;
+            return (
+              `Cannot reach ${where}. Check that: ` +
+              `(1) the local API server is started in the app (Automation → Start Server) and the port matches; ` +
+              `(2) this page was opened with "Open demo page" in the app — it only accepts browsers from the service address, and this page is ${location.origin}; ` +
+              `(3) your browser allowed access to devices on your local network if it asked.`
+            );
           },
           async api(path, init = {}) {
             const res = await fetch(this.base.replace(/\/$/, "") + path, {
               ...init,
-              headers: { ...this.headers(), ...(init.headers || {}) },
+              headers: { ...this.headers(!!init.body), ...(init.headers || {}) },
             });
             const body = await res.json().catch(() => ({}));
             if (!res.ok) {
@@ -292,14 +350,21 @@
             const seq = ++this.checkSeq;
             this.checking = true;
             this.apiOk = null;
+            this.connError = "";
             try {
               const res = await fetch(
                 this.base.replace(/\/$/, "") + "/v1/health",
                 { headers: this.headers(), signal: AbortSignal.timeout(4000) },
               );
-              if (seq === this.checkSeq) this.apiOk = res.ok;
+              if (seq === this.checkSeq) {
+                this.apiOk = res.ok;
+                this.connError = res.ok ? "" : this.describeFailure(res, null);
+              }
             } catch (e) {
-              if (seq === this.checkSeq) this.apiOk = false;
+              if (seq === this.checkSeq) {
+                this.apiOk = false;
+                this.connError = this.describeFailure(null, e);
+              }
             } finally {
               if (seq === this.checkSeq) this.checking = false;
             }
