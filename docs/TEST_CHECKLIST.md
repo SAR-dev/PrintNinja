@@ -60,6 +60,7 @@ Pick 3–4 models that cover the main printer languages and connection types:
 
 1. Add the printer in PrintNinja (see README "How to add a USB or Bluetooth printer" for Windows/Linux; on Android use direct USB or paired Bluetooth).
 2. Run a **test print** from the Add dialog to confirm the connection works.
+   If a test print reports success but nothing (or only stray characters) comes out, use the **Printer probe** (Settings → Diagnostics → Developer tools) to find which command language and image command the printer accepts, and note the result in the table below.
 3. Create one template per job type (text, barcode, image, long job), or use a single template that includes all four.
 4. Print each job and inspect the output against the checklist above.
 5. Record results in the table below.
