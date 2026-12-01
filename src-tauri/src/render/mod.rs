@@ -568,7 +568,17 @@ impl PdfRenderer {
         .iter()
         .map(|a| a.to_string())
         .collect();
-        args.push(format!("--window-size={w_px},{h_px}"));
+        let sheets = count_rendered_sheets(edge_path, &html_url, &self.cache_dir)
+            .await
+            .map_err(|e| anyhow!("cannot count sheets for the one-shot render: {e}"))?;
+        let capture_h = h_px.saturating_mul(sheets as usize);
+        const MAX_CAPTURE_HEIGHT_PX: usize = 16_000;
+        if capture_h > MAX_CAPTURE_HEIGHT_PX {
+            anyhow::bail!(
+                "job needs {capture_h} px of screenshot surface (limit {MAX_CAPTURE_HEIGHT_PX} px); print fewer sheets at a time"
+            );
+        }
+        args.push(format!("--window-size={w_px},{capture_h}"));
         args.push(format!("--screenshot={}", png_path.to_string_lossy()));
         args.push(html_url);
 
@@ -630,15 +640,13 @@ impl PdfRenderer {
             "rendered screenshot with Edge"
         );
 
-        let rasters = png_to_rasters(&png_path, fallback_sheets)
-            .map_err(|e| anyhow!("screenshot decode: {e}"))?;
+        let rasters =
+            png_to_rasters(&png_path, sheets).map_err(|e| anyhow!("screenshot decode: {e}"))?;
 
         // Keep the newest screenshot next to last-render.pdf for debugging;
         // the per-job file is removed either way.
         debug_copy(png_path, self.cache_dir.join("last-render.png"), true);
-        // No evaluate channel on this path: the static count is all the
-        // pipeline can know.
-        Ok((rasters, fallback_sheets))
+        Ok((rasters, sheets))
     }
 }
 
@@ -889,7 +897,17 @@ impl PdfRenderer {
         .iter()
         .map(|a| a.to_string())
         .collect();
-        args.push(format!("--window-size={w_px},{h_px}"));
+        let sheets = count_rendered_sheets(&chromium, &html_url, &self.cache_dir)
+            .await
+            .map_err(|e| anyhow!("cannot count sheets for the one-shot render: {e}"))?;
+        let capture_h = h_px.saturating_mul(sheets as usize);
+        const MAX_CAPTURE_HEIGHT_PX: usize = 16_000;
+        if capture_h > MAX_CAPTURE_HEIGHT_PX {
+            anyhow::bail!(
+                "job needs {capture_h} px of screenshot surface (limit {MAX_CAPTURE_HEIGHT_PX} px); print fewer sheets at a time"
+            );
+        }
+        args.push(format!("--window-size={w_px},{capture_h}"));
         args.push(format!("--screenshot={}", png_path.to_string_lossy()));
         args.push(html_url);
 
@@ -904,13 +922,65 @@ impl PdfRenderer {
             ));
         }
         tracing::info!("rendered screenshot with Chromium");
-        let rasters = png_to_rasters(&png_path, fallback_sheets)
-            .map_err(|e| anyhow!("screenshot decode: {e}"))?;
+        let rasters =
+            png_to_rasters(&png_path, sheets).map_err(|e| anyhow!("screenshot decode: {e}"))?;
         debug_copy(png_path, self.cache_dir.join("last-render.png"), true);
-        // No evaluate channel on this path: the static count is all the
-        // pipeline can know.
-        Ok((rasters, fallback_sheets))
+        Ok((rasters, sheets))
     }
+}
+
+/// Count the `.pn-sheet` elements in the DOM after the pagination script has
+/// run. One-shot browsers have no CDP evaluate channel, so this second
+/// headless pass is the only way to learn about overflow pages before sizing
+/// the screenshot window. Fails closed: a count that cannot be read must
+/// never turn into a job that silently drops sheets.
+#[cfg(any(windows, target_os = "linux"))]
+async fn count_rendered_sheets(
+    browser: &std::path::Path,
+    html_url: &str,
+    cache_dir: &std::path::Path,
+) -> Result<u32> {
+    let profile = cache_dir.join(format!("dom-{}", uuid::Uuid::new_v4()));
+    let mut args: Vec<String> = [
+        "--headless=new".to_string(),
+        "--disable-gpu".to_string(),
+        "--no-first-run".to_string(),
+        "--no-default-browser-check".to_string(),
+        "--hide-scrollbars".to_string(),
+        "--force-device-scale-factor=1".to_string(),
+        format!("--user-data-dir={}", profile.display()),
+        "--dump-dom".to_string(),
+        html_url.to_string(),
+    ]
+    .into_iter()
+    .collect();
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: geteuid takes no arguments and cannot fail.
+        if unsafe { libc::geteuid() } == 0 {
+            args.push("--no-sandbox".to_string());
+        }
+    }
+    let output = tokio::process::Command::new(browser)
+        .args(&args)
+        .output()
+        .await?;
+    let _ = tokio::fs::remove_dir_all(&profile).await;
+    if !output.status.success() {
+        anyhow::bail!(
+            "counting rendered sheets failed (status {}): {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    // The pagination script's source also mentions `.pn-sheet`, so count the
+    // elements themselves, not the selector text.
+    let dom = String::from_utf8_lossy(&output.stdout);
+    let count = dom.matches("<div class=\"pn-sheet\"").count() as u32;
+    if count == 0 {
+        anyhow::bail!("the rendered page reported no sheets");
+    }
+    Ok(count.min(crate::render::layout::MAX_SHEETS_PER_DESIGN as u32))
 }
 
 /// Config for the persistent Chromium: the system browser, the shared

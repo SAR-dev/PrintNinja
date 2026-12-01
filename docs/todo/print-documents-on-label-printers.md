@@ -23,7 +23,7 @@ Status: in progress. Tick a box only after its change is committed.
 - [x] 1.2 Decode one PNG into N thresholded sheet bitmaps (`png_to_rasters`)
   and capture a tall viewport in the persistent-CDP renderer, using the
   browser's post-pagination sheet count.
-- [ ] 1.3 Give one-shot Edge/Chromium multi-sheet capture: size the window to
+- [x] 1.3 Give one-shot Edge/Chromium multi-sheet capture: size the window to
   all static sheets, then find the post-pagination count (a `--dump-dom` pass)
   before capturing. Refuse if the count cannot be established; never drop
   sheets silently.
