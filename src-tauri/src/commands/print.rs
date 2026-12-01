@@ -217,6 +217,25 @@ pub trait JobRenderer: Send + Sync {
         ))
     }
 
+    /// Rasterize every `.pn-sheet` of `final_html`, in sheet order. The
+    /// second element is the sheet count the renderer observed; a renderer
+    /// that captured fewer sheets than it reports must fail instead of
+    /// returning a short list, so no job is silently truncated.
+    ///
+    /// The default wraps [`Self::rasterize`], which keeps existing test
+    /// doubles compiling and keeps the one-bitmap refusal for renderers that
+    /// cannot rasterize at all. Platform renderers override this when they
+    /// can capture more than one sheet.
+    async fn rasterize_sheets(
+        &self,
+        final_html: &str,
+        w_px: usize,
+        h_px: usize,
+    ) -> anyhow::Result<(Vec<crate::render::raster::RasterImage>, u32)> {
+        let (raster, sheets) = self.rasterize(final_html, w_px, h_px).await?;
+        Ok((vec![raster], sheets))
+    }
+
     /// Render finished HTML to the bytes a printer head takes, choosing the
     /// renderer call by printer language. This is the print pipeline's
     /// stage 4, shared with the peer-render endpoint so both run the
@@ -254,26 +273,40 @@ pub trait JobRenderer: Send + Sync {
                 // The sheet is laid out in mm; map it onto the dot viewport
                 // so one mm of design is one mm of label at this dpi.
                 let raster_html = crate::render::layout::fit_to_dots(final_html, w_px, paper_w_mm);
-                let (raster, sheets) = self.rasterize(&raster_html, w_px, h_px).await?;
-                // The browser may have paginated the overflow into extra
-                // sheets after the static pre-flight count (which only sees
-                // the divs the layout wrote). The head can only print the
-                // one sheet this bitmap holds, so refuse rather than
-                // silently drop the rest.
+                let (rasters, sheets) = self
+                    .rasterize_sheets(&raster_html, w_px, h_px)
+                    .await?;
+                // Renderers that cannot capture every sheet still refuse
+                // loudly, so a job is never printed with sheets missing.
                 if let Some(msg) = multi_sheet_message(lang, sheets) {
                     return Err(anyhow::anyhow!("{msg}"));
                 }
-                crate::transport::encode_for_language_tuned(
-                    lang,
-                    &raster,
-                    paper_w_mm,
-                    paper_h_mm,
-                    dpi,
-                    label_gap_mm,
-                    tspl,
-                    escpos,
-                )
-                .map_err(|e| anyhow::anyhow!(e))
+                if rasters.is_empty() || rasters.len() != sheets as usize {
+                    return Err(anyhow::anyhow!(
+                        "rasterizer captured {} of {sheets} sheets; refusing to print a truncated job",
+                        rasters.len()
+                    ));
+                }
+                // Every language wrapper emits a self-contained frame, so
+                // appending them prints one label/receipt segment per sheet.
+                let mut bytes = Vec::new();
+                let mut mime = "application/octet-stream";
+                for raster in &rasters {
+                    let (frame, frame_mime) = crate::transport::encode_for_language_tuned(
+                        lang,
+                        raster,
+                        paper_w_mm,
+                        paper_h_mm,
+                        dpi,
+                        label_gap_mm,
+                        tspl,
+                        escpos,
+                    )
+                    .map_err(|e| anyhow::anyhow!(e))?;
+                    mime = frame_mime;
+                    bytes.extend_from_slice(&frame);
+                }
+                Ok((bytes, mime))
             }
         }
     }

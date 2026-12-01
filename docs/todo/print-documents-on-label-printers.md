@@ -17,7 +17,7 @@ Status: in progress. Tick a box only after its change is committed.
 
 ## 1. WP1 — multi-sheet jobs
 
-- [ ] 1.1 Add `rasterize_sheets` to `JobRenderer` with a default that wraps
+- [x] 1.1 Add `rasterize_sheets` to `JobRenderer` with a default that wraps
   `rasterize`; have `render_for_language` call it and concatenate one encoded
   frame per sheet.
 - [ ] 1.2 Decode one PNG into N thresholded sheet bitmaps (`png_to_rasters`)
