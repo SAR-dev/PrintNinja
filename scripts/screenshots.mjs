@@ -142,6 +142,40 @@ const ROUTES = [
     path: "/template/5?section=edit&element=0",
     phoneOnly: true,
   },
+  // Phone flows that need a click before the picture: the New template
+  // dialog (Templates → New → Document) and the print preview of an HTML
+  // document template (the Print page defaults to a label starter).
+  {
+    name: "new-template-dialog",
+    path: "/templates",
+    phoneOnly: true,
+    action: async (page) => {
+      await page.getByRole("button", { name: "New", exact: true }).first().click();
+      await page.getByRole("menuitem", { name: /document/i }).click();
+      await page.getByRole("dialog").waitFor({ state: "visible", timeout: 10_000 });
+    },
+    expectText: "New template",
+  },
+  {
+    name: "print-html-preview",
+    path: "/print",
+    phoneOnly: true,
+    action: async (page) => {
+      await page.getByText("Label Starter 100x150").first().click();
+      await page.getByRole("dialog").getByText("Shipping Label 100x150").click();
+      // An A4 document goes to the office printer, with the seeded sample
+      // data, so the preview shows the page rather than a paper warning.
+      await page.getByText("Zebra ZD421").first().click();
+      await page.getByText("Office Laser (CUPS)").first().click();
+      await page.getByText("Not now", { exact: true }).first().click().catch(() => {});
+      await page.getByText("Sample data", { exact: true }).first().click();
+      await page.waitForTimeout(1500);
+      await page.locator("iframe").first().waitFor({ state: "visible", timeout: 10_000 });
+      await page.locator("iframe").first().scrollIntoViewIfNeeded();
+      await page.waitForTimeout(800);
+    },
+    expectText: "210 × 297 mm",
+  },
   { name: "printers", path: "/printers" },
   { name: "history", path: "/history" },
   { name: "automation", path: "/automation" },
@@ -448,6 +482,18 @@ async function main() {
                     "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}",
                 });
                 await page.waitForTimeout(400);
+                if (route.action) {
+                  await route.action(page);
+                  await page.waitForTimeout(600);
+                }
+                // Fail the shot (and keep no image) when the intended screen
+                // is not showing or an error toast is on screen.
+                if (route.expectText) {
+                  await page.getByText(route.expectText).first().waitFor({ state: "visible", timeout: 10_000 });
+                }
+                if (await page.locator("[data-sonner-toast][data-type='error']").count()) {
+                  throw new Error("error toast on screen");
+                }
                 await page.screenshot({ path: file, fullPage: FULL_PAGE });
                 results.push({ platform, combo, route: route.name, file });
                 if (consoleErrors.length) {

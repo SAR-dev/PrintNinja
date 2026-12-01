@@ -1,0 +1,872 @@
+From d52a00386f6e099eabae00bed2796524a95a2a2e Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Tue, 1 Dec 2026 00:54:24 +0000
+Subject: [PATCH 1/6] fix: publish templates from the phone designer
+
+---
+ src/lib/i18n/locales/en.ts            |  2 +-
+ src/lib/i18n/locales/ja.ts            |  2 +-
+ src/pages/designer/DesignerTopBar.tsx | 16 +++++++++++---
+ src/test/mobile.test.tsx              | 30 +++++++++++++++++++++++++++
+ 4 files changed, 45 insertions(+), 5 deletions(-)
+
+diff --git a/src/lib/i18n/locales/en.ts b/src/lib/i18n/locales/en.ts
+index ff06b75..b99364e 100644
+--- a/src/lib/i18n/locales/en.ts
++++ b/src/lib/i18n/locales/en.ts
+@@ -265,7 +265,7 @@ const en = {
+     viewer_details: "Details",
+     viewer_section_aria: "Choose what to view",
+     viewer_notice:
+-      "On a phone you can create templates, change sample data and simple values. Use a computer for everything else; changes sync automatically.",
++      "On a phone you can create templates, change sample data, code and simple values, and publish from the ⋯ menu. Use a computer for page setup and layout; changes sync automatically.",
+     viewer_details_size: "Size",
+     viewer_details_sync: "Sync",
+     viewer_details_last_saved: "Last saved",
+diff --git a/src/lib/i18n/locales/ja.ts b/src/lib/i18n/locales/ja.ts
+index f677b50..b8237d4 100644
+--- a/src/lib/i18n/locales/ja.ts
++++ b/src/lib/i18n/locales/ja.ts
+@@ -270,7 +270,7 @@ const ja: Translation = {
+     viewer_details: "詳細",
+     viewer_section_aria: "表示するものを選択",
+     viewer_notice:
+-      "スマホではテンプレートの作成、サンプルデータと簡単な値の変更ができます。それ以外はPCで編集してください。変更は自動で同期されます。",
++      "スマホではテンプレートの作成、サンプルデータ・コード・簡単な値の変更、⋯メニューからの公開ができます。ページ設定とレイアウトはPCで編集してください。変更は自動で同期されます。",
+     viewer_details_size: "サイズ",
+     viewer_details_sync: "同期",
+     viewer_details_last_saved: "最終保存",
+diff --git a/src/pages/designer/DesignerTopBar.tsx b/src/pages/designer/DesignerTopBar.tsx
+index 6d7d009..1bcf372 100644
+--- a/src/pages/designer/DesignerTopBar.tsx
++++ b/src/pages/designer/DesignerTopBar.tsx
+@@ -92,9 +92,10 @@ export function DesignerTopBar({
+       />
+     </div>
+   ) : isPhone ? (
+-    // The viewer shows the open template: the header names it, and the
+-    // overflow menu's editing actions do not exist on a phone. The
+-    // switcher is how a phone picks which label to look at.
++    // The header names the open template. The switcher is how a phone
++    // picks which template to open; the overflow menu carries the same
++    // Public/Private (publish to the server) toggle and version history
++    // as the desktop toolbar, so a phone can publish too.
+     <PageHeader
+       title={templateName || t("designer.title")}
+       description={t("pages.designer")}
+@@ -106,6 +107,15 @@ export function DesignerTopBar({
+         align="right"
+         compact
+       />
++      <DesignerOverflowMenu
++        published={!!remoteId && !!publishedAt}
++        remoteId={remoteId}
++        readOnly={readOnly}
++        busy={pending != null}
++        dirty={dirty}
++        onVisibilityChange={(v) => void onVisibilityChange(v)}
++        onHistory={onHistory}
++      />
+     </PageHeader>
+   ) : (
+     <PageHeader title={t("designer.title")} description={t("pages.designer")}>
+diff --git a/src/test/mobile.test.tsx b/src/test/mobile.test.tsx
+index 850dee3..1cf2c10 100644
+--- a/src/test/mobile.test.tsx
++++ b/src/test/mobile.test.tsx
+@@ -855,6 +855,36 @@ describe("phone Designer page", () => {
+     expect(document.querySelector("div.cm-editor")).toBeNull();
+   });
+ 
++  it("offers publishing from the header menu, as the desktop toolbar does", async () => {
++    invoke.mockImplementation(async (cmd: string) => {
++      if (
++        cmd === "list_templates" ||
++        cmd === "list_fonts" ||
++        cmd === "list_printers" ||
++        cmd === "list_datasets" ||
++        cmd === "list_profiles"
++      )
++        return [];
++      if (cmd === "get_template")
++        return {
++          ...TEMPLATE_ROW,
++          origin: "own",
++          remote_id: "11111111-2222-3333-4444-555555555555",
++          server_id: "11111111-2222-3333-4444-555555555555",
++          published_at: null,
++        };
++      return null;
++    });
++    renderDesigner();
++    await screen.findByTestId("designer-phone-sections");
++    const more = screen.getByRole("button", { name: "More" });
++    fireEvent.keyDown(more, { key: "Enter" });
++    const toggle = await screen.findByTestId("template-visibility-menu");
++    // A template on the server can be switched Public from a phone.
++    expect(toggle).toHaveAttribute("aria-checked", "false");
++    expect(toggle).not.toHaveAttribute("data-disabled");
++  });
++
+   it("offers sample data as the one editable section, with a sticky Save", async () => {
+     renderDesigner();
+     await screen.findByTestId("designer-phone-sections");
+-- 
+2.43.0
+
+
+From f76c347960c08c00591e03cd0f719606305261ae Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Tue, 1 Dec 2026 00:55:43 +0000
+Subject: [PATCH 2/6] docs: show phone publishing and render-on-phone path in
+ docs and diagrams
+
+---
+ CHANGELOG.md                              |  1 +
+ docs/ARCHITECTURE.md                      | 35 +++++++++++++++--------
+ docs/CHANGELOG.md                         |  4 +++
+ docs/SCREENSHOT_GALLERY.md                |  5 ++--
+ docs/UI_GUIDE.md                          | 14 +++++----
+ docs/architecture/PHONE_AND_PC_SHARING.md |  9 ++++--
+ docs/ja/ARCHITECTURE.md                   | 23 +++++++++------
+ 7 files changed, 59 insertions(+), 32 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index fe25aae..3d39cb8 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -37,6 +37,7 @@ and this project adheres to [Calendar Versioning](YYYY.MMDD.patch) — see the c
+ 
+ ### Fixed
+ 
++- **Phone Designer can publish.** `DesignerTopBar`'s phone branch now renders `DesignerOverflowMenu` (Public/Private switch and version history), the same component and `useTemplateSync` handlers the tablet header uses, so a phone can publish a saved document template to the server. `viewer_notice` (English and Japanese) is updated, and `mobile.test.tsx` covers the menu. The architecture docs and diagrams now show the opt-in render-on-phone path beside the PC-rendered PDF path.
+ - **The saved server address no longer carries a trailing slash.** The share-service URL is now normalized when it is saved and when it is read, so an address ending in `/` (or `//`) is stored and used without it — requests to the service and the local API's allowed browser origin can no longer be built from a doubled slash.
+ - **Android Bluetooth prints that "succeeded" but came out blank or partial.** A driverless Bluetooth send used to hand the whole job to the RFCOMM socket in one go and close it immediately; a head that is slower than the pipe drops the overflow and the app still reports success. The write is now paced (see Added above) and the whole send stays under the existing 30 s Bluetooth timeout.
+ - **The Add Printer sheet closes after a one-tap add.** Adding a detected device (network or Bluetooth) with the one-tap Add left the sheet open — only Save closed it. A successful one-tap add now closes the sheet and resets the form just like Save. A failed add keeps the sheet open for a retry, and a double-tap while an add is in flight can no longer add the printer twice.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 280359e..6d2e0eb 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -13,13 +13,13 @@ plain words used here are collected in the [glossary](./GLOSSARY.md).
+ flowchart LR
+     subgraph LAN["Local network"]
+         PC["PC (Windows or Linux) — renders and prints"]
+-        PH["Phone (Android) — lays pages out, prints thermal on-device"]
++        PH["Phone (Android) — lays pages out, prints thermal on-device, can render documents itself"]
+         PR["Printers — office PDF, receipts, labels"]
+         SCRIPTS["Scripts and POS on the PC"]
+     end
+     Srv["Share service (cloud) — accounts, templates, fonts"]
+     PC <-->|pairing code, then a device token| PH
+-    PC -->|PDF jobs: renders, returns finished bytes| PH
++    PC -->|PDF jobs, unless the phone renders them itself: renders, returns finished bytes| PH
+     PH -->|bytes| PR
+     PC -->|bytes| PR
+     SCRIPTS -->|local API| PC
+@@ -28,9 +28,11 @@ flowchart LR
+ 
+ One machine does the heavy work: a **PC** (Windows or Linux) can render a
+ design into an image or PDF and can print. A **phone** lays pages out and
+-renders receipt and label jobs itself; producing a PDF from a template is
+-the one step it cannot take, so a phone that prints to a PDF-language
+-printer pairs with a PC that does that step for it. An *existing* PDF
++renders receipt and label jobs itself. Producing a PDF from an HTML template
++is the one step it normally hands over, so a phone that prints to a
++PDF-language printer pairs with a PC that does that step for it — unless
++**Render documents on this phone** is on, in which case the phone's own
++built-in browser (the Android WebView) does it and no PC is needed. An *existing* PDF
+ document is for PDF-language printers: a command-language (thermal) head
+ cannot read one, so the app refuses such a job.
+ The **share service** in the cloud stores accounts, templates and fonts; it
+@@ -59,7 +61,8 @@ never stretched, and the preview can never lie about what will print.
+ 
+ The highlighted stage — producing the image or PDF — is the only one that can
+ run on a different machine: a phone that must produce a PDF hands the job to
+-its paired PC and takes back the finished bytes, while receipt and label
++its paired PC and takes back the finished bytes (or, with **Render documents
++on this phone** on, produces it with its own WebView), while receipt and label
+ jobs are produced on the phone itself. Everything before and after that step
+ stays on the device that owns the printer.
+ 
+@@ -108,18 +111,23 @@ sequenceDiagram
+     alt thermal (receipt, label) — pair not needed
+         P->>P: lay pages on sheets, render to dots on the phone
+         P->>R: send bytes
+-    else PDF-language job — pair needed
++    else PDF-language job, Render on this phone off — pair needed
+         P->>P: lay pages on sheets
+         P->>C: finished document + paper, language, resolution
+         C-->>P: finished bytes
+         P->>R: send bytes
+         P->>P: history row ("rendered by PC")
++    else PDF-language job, Render on this phone on — pair not needed
++        P->>P: lay pages on sheets, render to PDF with the phone's WebView
++        P->>R: send bytes
+     end
+ ```
+ 
+ The direction is fixed: **a phone asks a PC, never the other way round.**
+ For a PDF the phone does everything up to laying the pages out, sends the
+-finished document, and the PC returns the finished bytes. The PC never touches the
++finished document, and the PC returns the finished bytes. (With **Render
++documents on this phone** on, the phone makes the PDF itself and nothing is
++sent anywhere.) The PC never touches the
+ phone's printers, templates, data or history, and the phone still sends the
+ bytes to the printer and writes its own history row. Because the document is
+ the finished page, it contains the print's real content — which is why
+@@ -146,7 +154,9 @@ flowchart TD
+     D -- desktop --> E[Check the job's timings for the slow or failed stage]
+     D -- phone --> H{PDF job?}
+     H -- thermal --> E
+-    H -- PDF --> F{Paired PC on and awake?}
++    H -- PDF --> I{Render on this phone on?}
++    I -- yes --> E
++    I -- no --> F{Paired PC on and awake?}
+     F -- no --> F1[Job names the PC; retry from History when it is back]
+     F -- yes --> G{Print via PC?}
+     G -- yes --> G1[Template mismatch? tap Sync — the wrong version is refused, never printed]
+@@ -166,9 +176,10 @@ timings, so the answer is in History, not in the log.
+ - **Phone, unpaired** — browsing works, and thermal printers (ESC/POS,
+   ZPL, TSPL) print on the device itself, including PDF *input* (a
+   submitted document rasterises on the device). Only PDF-language
+-  printers on the phone need a pair; choosing one offers the pairing
+-  screen.
+-- **Phone paired with a PC** — PDF jobs render on the PC while it is on
++  printers on the phone need a pair, unless **Render documents on this
++  phone** is on; without it, choosing one offers the pairing screen.
++- **Phone paired with a PC** — unless **Render documents on this phone**
++  is on, PDF jobs render on the PC while it is on
+   the same network and sharing (shared rendering, or the PC's own printers
+   with Print via PC). When the PC is off, asleep or away, the job fails at
+   once with a message that names the PC; nothing is queued silently, and
+diff --git a/docs/CHANGELOG.md b/docs/CHANGELOG.md
+index ec842bb..1089880 100644
+--- a/docs/CHANGELOG.md
++++ b/docs/CHANGELOG.md
+@@ -45,6 +45,10 @@ Only use the headings you actually have entries for.
+ 
+ ## Unreleased
+ 
++### Fixed
++
++- **Publish templates from your phone.** Open a template, tap **More** in the header and switch it to Public (or back to Private). Version history is there too.
++
+ ## [2026.1130.7] - 2026-11-30
+ 
+ ### Added
+diff --git a/docs/SCREENSHOT_GALLERY.md b/docs/SCREENSHOT_GALLERY.md
+index f7f4ca7..442f733 100644
+--- a/docs/SCREENSHOT_GALLERY.md
++++ b/docs/SCREENSHOT_GALLERY.md
+@@ -107,8 +107,9 @@ Template rows collapse into cards with compact actions for the small viewport.
+ 
+ ![Designer on an Android phone](./screenshots/android-phone/en-light-comfortable/designer.png)
+ 
+-The phone Designer keeps one section picker and a sticky Save. Sample data is
+-editable; everything else stays on a computer.
++The phone Designer keeps one section picker and a sticky Save. Sample data and
++code are editable, and the More menu in the header publishes the template and
++opens its version history; page setup and layout stay on a computer.
+ 
+ ### Designer — code on a phone
+ 
+diff --git a/docs/UI_GUIDE.md b/docs/UI_GUIDE.md
+index f2bdedd..1b23705 100644
+--- a/docs/UI_GUIDE.md
++++ b/docs/UI_GUIDE.md
+@@ -151,7 +151,7 @@ the code editor. "Reprint last job" asks for confirmation before it prints.
+ 
+ | Route | Page | Main building blocks |
+ |---|---|---|
+-| `/` and `/template/:id` | Designer | `PageHeader` with `DesignerToolbar` (New, template-name field, Save, Public/Private switch with sync id; read-only copies hide Save and the switch). On phones the page is `PhoneDesignerViewer`: a section picker (**Preview**, **Sample data**, **README**, **Code**, **Details**) with a sticky Save; sample data and the HTML/CSS code are editable in plain textareas, and label templates add **Edit values** for a text/barcode value (see [Responsive and touch](#responsive-and-touch)). At `lg` and up a workspace that fills the viewport: `ControlsAccordion` (Templates, Page Setup, Helpers, Custom input), `EditorPane` (tabs **HTML**, **CSS**, **README**, **Sample data**) and `CanvasWorkspace` (toolbar with Fit/zoom, then `CanvasPane`), the last two split by a draggable `ResizableHandle`. Below `lg`: a Settings sheet, then tabs **Canvas**, **Code** (`CodeEditors`), **README** and **Sample data**. An empty account holds `Loading…`, then an `EmptyState` with the New action. **New Template** is a two-step dialog — pick a starter pack (Receipt, Delivery Slip, Invoice, Shipping Label, Kitchen Ticket, Blank), then name the copy — and the pack's body becomes the created template; the last-used pack is remembered for the next time |
++| `/` and `/template/:id` | Designer | `PageHeader` with `DesignerToolbar` (New, template-name field, Save, Public/Private switch with sync id; read-only copies hide Save and the switch). On phones the page is `PhoneDesignerViewer`: a section picker (**Preview**, **Sample data**, **README**, **Code**, **Details**) with a sticky Save; sample data and the HTML/CSS code are editable in plain textareas, label templates add **Edit values** for a text/barcode value, and the header's **More** menu carries the Public/Private switch (publish to the server) and version history, as the desktop toolbar does (see [Responsive and touch](#responsive-and-touch)). At `lg` and up a workspace that fills the viewport: `ControlsAccordion` (Templates, Page Setup, Helpers, Custom input), `EditorPane` (tabs **HTML**, **CSS**, **README**, **Sample data**) and `CanvasWorkspace` (toolbar with Fit/zoom, then `CanvasPane`), the last two split by a draggable `ResizableHandle`. Below `lg`: a Settings sheet, then tabs **Canvas**, **Code** (`CodeEditors`), **README** and **Sample data**. An empty account holds `Loading…`, then an `EmptyState` with the New action. **New Template** is a two-step dialog — pick a starter pack (Receipt, Delivery Slip, Invoice, Shipping Label, Kitchen Ticket, Blank), then name the copy — and the pack's body becomes the created template; the last-used pack is remembered for the next time |
+ | `/templates` | Templates | Tabs **Mine**, **Saved**, **Community**. Mine and Saved are `DataTable`s (phones use cards with a row menu); Community is a card gallery with sort and a preview dialog. Saved rows offer Print, Clone (your own timestamped copy under Mine; PC/tablet only) and Remove; Community rows offer a save star. The header **New** dropdown works on phones too and picks Label or Document; **Import label** reads a `.pn-label.json` file; a label row's menu offers **Export … to a file** (name, scene JSON, notes) |
+ | `/print` | Print | "Print job" card (printer, template, test data, data URL, copies), a live preview, and a banner that says "Print sent" or "Print failed". The rarely-used options sit behind one **Advanced options** fold (closed by default, its header shows the current values, e.g. "Portrait · Fit page · A8"; the open/closed state is remembered): orientation, fit mode, paper size, page range, margins, grayscale, HTTP method + pages, and the test-page button. On Android an unpaired phone still prints to thermal printers; choosing a PDF printer without a pair blocks the print with a **Pair a PC** action |
+ | `/pair` | Pairing | `PairingGate` as a route (not a whole-app block): greets the session or guest handle, pairs over LAN via `DevicesCard`, then returns to where the person came from. With PC sharing on, `DevicesCard` also offers a **Nearby PCs** mDNS scan: tapping a PC fills its address, then the person enters the 8-character code. Unpaired Android phones can browse the app and print to thermal printers; a pair is needed only for PDF |
+@@ -509,14 +509,16 @@ never a one-off style:
+   (tablets at 600 dp and up keep rotating; see [Windows and Android](#windows-and-android)).
+   On phones everything is one column: no horizontal strips or pan zones, no side-by-side form
+   controls, actions stacked full width. The mobile e2e spec enforces both, per route.
+-- **The phone Designer is a viewer with small edits.** Phones show
++- **The phone Designer edits content, not layout.** Phones show
+   `PhoneDesignerViewer` (documents) or `ScenePhoneView` (labels): a notice, a
+   full-width section picker and a sticky Save. Sample data is editable on both
+   tracks; the Code section uses plain textareas for HTML/CSS, and label templates
+-  add **Edit values** for a text or barcode element's value. Page setup, geometry,
+-  adding elements, version restore and publishing stay on a computer, and
+-  **New template** now works on phones (Templates → New, then choose Label or
+-  Document); **Clone** stays on a computer.
++  add **Edit values** for a text or barcode element's value. The header's
++  **More** menu offers the Public/Private switch (publishing a saved document
++  template to the server, like the desktop toolbar; it waits for Save when there
++  are unsaved edits) and version history. **New template** works on phones
++  (Templates → New, then choose Label or Document). Page setup, geometry and
++  adding elements stay on a computer, and so does **Clone**.
+   The phone e2e spec checks the plain textareas and the value sheet.
+ - **Page names are the same on every platform:** the Devices page is
+   **Devices** even on a phone (its pairing screen), Printer Setup is **Printers**,
+diff --git a/docs/architecture/PHONE_AND_PC_SHARING.md b/docs/architecture/PHONE_AND_PC_SHARING.md
+index 6472035..21512d2 100644
+--- a/docs/architecture/PHONE_AND_PC_SHARING.md
++++ b/docs/architecture/PHONE_AND_PC_SHARING.md
+@@ -5,9 +5,12 @@
+ 
+ Producing the image or PDF (the "Produce output" step of the
+ [backend pipeline](../ARCHITECTURE.md#the-backend-pipeline)) is by far the
+-most expensive part of a print, and a phone does not do it at all. A phone is
+-always paired with a PC (Windows or Linux) that renders for it, and printing
+-sends it to the pairing screen until one is paired. A desktop can also borrow
++most expensive part of a print, and a phone normally does not do it. A phone
++is paired with a PC (Windows or Linux) that renders for it, and printing
++sends it to the pairing screen until one is paired. The exception is the
++opt-in **Render documents on this phone** switch: with it on, an Android phone
++renders HTML document templates with its own WebView and needs no PC (see
++[Print from your phone](../PRINT_FROM_PHONE.md#render-on-phone)). A desktop can also borrow
+ a faster PC, but only to be quicker, because it can render for itself. The
+ direction is fixed: **a phone asks a PC, never the other way round**, so each
+ device only shows its own half of the feature. A PC offers itself; a phone
+diff --git a/docs/ja/ARCHITECTURE.md b/docs/ja/ARCHITECTURE.md
+index 6adfcf9..f6f27f1 100644
+--- a/docs/ja/ARCHITECTURE.md
++++ b/docs/ja/ARCHITECTURE.md
+@@ -11,20 +11,20 @@
+ flowchart LR
+     subgraph LAN["ローカルネットワーク"]
+         PC["PC（Windows または Linux）— 描画と印刷"]
+-        PH["スマホ（Android）— ページを組み立て、サーマルは端末で印刷"]
++        PH["スマホ（Android）— ページを組み立て、サーマルは端末で印刷、ドキュメントも自分で描画可能"]
+         PR["プリンター — オフィス PDF、レシート、ラベル"]
+         SCRIPTS["PC 上のスクリプトと POS"]
+     end
+     Srv["共有サービス（クラウド）— アカウント、テンプレート、フォント"]
+     PC <-->|"ペアリングコード、その後端末トークン"| PH
+-    PC -->|"PDF ジョブ: 描画して完成バイトを返す"| PH
++    PC -->|"PDF ジョブ（スマホ自身が描画しない場合）: 描画して完成バイトを返す"| PH
+     PH -->|"バイト"| PR
+     PC -->|"バイト"| PR
+     SCRIPTS -->|"ローカル API"| PC
+     PC <-->|"差分同期"| Srv
+ ```
+ 
+-重い処理を担うのは 1 台の **PC**（Windows または Linux）です。デザインを画像または PDF に描画し、印刷できます。**スマホ** はページを組み立て、レシートとラベルのジョブは自分で描画します。テンプレートから PDF を作ることだけができず、PDF 言語のプリンターに印刷するスマホは、その処理を代行する PC とペアリングします。すでに存在する PDF ドキュメントは PDF 言語プリンター向けです。コマンド言語（サーマル）のヘッドは読めないため、そのようなジョブは拒否します。
++重い処理を担うのは 1 台の **PC**（Windows または Linux）です。デザインを画像または PDF に描画し、印刷できます。**スマホ** はページを組み立て、レシートとラベルのジョブは自分で描画します。HTML テンプレートから PDF を作る処理は通常 PC に任せるため、PDF 言語のプリンターに印刷するスマホは、その処理を代行する PC とペアリングします。ただし **ドキュメントをこのスマートフォンで描画** をオンにすると、スマホ内蔵のブラウザー（Android WebView）が処理し、PC は不要です。すでに存在する PDF ドキュメントは PDF 言語プリンター向けです。コマンド言語（サーマル）のヘッドは読めないため、そのようなジョブは拒否します。
+ クラウドの **共有サービス** はアカウント、テンプレート、フォントを保存します。描画エンジンは持たないため、印刷がここを経由することはありません。
+ 
+ ## パイプライン
+@@ -41,7 +41,7 @@ flowchart LR
+ 
+ 中央の部分が重要です。テンプレートはデザイナーでの見た目そのままに *デザインページ* へ描画され、用紙のことは知りません。完成したページを物理的な *シート* に *配置* するのはその後です。描画と配置は別の段階で、**用紙の情報がテンプレートに戻ることはありません**。そのためデザインが再レイアウトされたり引き伸ばされたりすることはなく、プレビューが実際の印刷と違うことはあり得ません。
+ 
+-強調された段階（画像または PDF の生成）だけが別の機器で動けます。PDF を作る必要のあるスマホはジョブをペアリング済み PC に渡し、完成バイトを受け取ります。レシートとラベルのジョブはスマホ自身で作られます。その前後の処理は、プリンターを持つ端末上に留まります。
++強調された段階（画像または PDF の生成）だけが別の機器で動けます。PDF を作る必要のあるスマホはジョブをペアリング済み PC に渡し、完成バイトを受け取ります（**ドキュメントをこのスマートフォンで描画** がオンなら、自分の WebView で作ります）。レシートとラベルのジョブはスマホ自身で作られます。その前後の処理は、プリンターを持つ端末上に留まります。
+ 
+ 各段階は時間を計測されるため、印刷が遅い場合に原因の段階を特定できます。
+ 
+@@ -70,16 +70,19 @@ sequenceDiagram
+     alt サーマル（レシート、ラベル）— ペアリング不要
+         P->>P: スマホでページをシートに置きドットへ描画
+         P->>R: バイトを送信
+-    else PDF 言語のジョブ — ペアリング必要
++    else PDF 言語のジョブ、スマホで描画はオフ — ペアリング必要
+         P->>P: ページをシートに配置
+         P->>C: 完成ドキュメント + 用紙、言語、解像度
+         C-->>P: 完成バイト
+         P->>R: バイトを送信
+         P->>P: 履歴に 1 行（「PC が描画」）
++    else PDF 言語のジョブ、スマホで描画はオン — ペアリング不要
++        P->>P: ページをシートに置き、スマホの WebView で PDF に描画
++        P->>R: バイトを送信
+     end
+ ```
+ 
+-方向は固定です。**スマホが PC に尋ねるのであって、その逆はありません。** PDF ではスマホがページ配置までを担い、完成ドキュメントを送ると PC が完成バイトを返します。PC はスマホのプリンター、テンプレート、データ、履歴に触れず、スマホが引き続きバイトをプリンターへ送り、自分の履歴を書きます。ドキュメントは完成ページなので印刷の実内容を含みます。そのためペアリングは同じネットワーク上で意図的に行う操作です。短命のコード、プライベートネットワークのみ、スマホごとに取り消し可能なトークン 1 つ。
++方向は固定です。**スマホが PC に尋ねるのであって、その逆はありません。** PDF ではスマホがページ配置までを担い、完成ドキュメントを送ると PC が完成バイトを返します（**ドキュメントをこのスマートフォンで描画** がオンなら、スマホが自分で PDF を作り、何も送りません）。PC はスマホのプリンター、テンプレート、データ、履歴に触れず、スマホが引き続きバイトをプリンターへ送り、自分の履歴を書きます。ドキュメントは完成ページなので印刷の実内容を含みます。そのためペアリングは同じネットワーク上で意図的に行う操作です。短命のコード、プライベートネットワークのみ、スマホごとに取り消し可能なトークン 1 つ。
+ 
+ 借用には 2 種類あります。**共有レンダリング** では PC が画像または PDF を作るだけで、スマホが自分のプリンターで印刷します。**PC 経由で印刷** ではジョブ全体を PC のテンプレートとプリンターで実行し、スマホは結果を確認します。ローカル印刷への黙ったフォールバックはありません。PC がオフ、ビジー、拒否した場合の扱いと、各規則の理由を含め詳細は [スマホとPCの連携](../architecture/PHONE_AND_PC_SHARING.md) にあります。
+ 
+@@ -95,7 +98,9 @@ flowchart TD
+     D -- デスクトップ --> E[ジョブの時間計測で遅い／失敗した段階を確認]
+     D -- スマホ --> H{PDF ジョブ?}
+     H -- サーマル --> E
+-    H -- PDF --> F{ペアリング済み PC が起動している?}
++    H -- PDF --> I{スマホで描画がオン?}
++    I -- はい --> E
++    I -- いいえ --> F{ペアリング済み PC が起動している?}
+     F -- いいえ --> F1[ジョブに PC 名が表示。戻ったら履歴から再試行]
+     F -- はい --> G{PC 経由で印刷?}
+     G -- はい --> G1[テンプレート不一致なら同期をタップ。誤った版は拒否され印刷されない]
+@@ -108,8 +113,8 @@ flowchart TD
+ 
+ - **デスクトップ・オンライン** — すべて動作します。ローカル印刷、共有テンプレート、リモートデータ、更新チェック。
+ - **デスクトップ・オフライン** — ローカル印刷は完全に動作します。エンジン、テンプレート、プリンターはすべて端末内にあります。低下するのはリモートデータ、クラウド同期、リリース確認だけです。
+-- **スマホ・未ペアリング** — 閲覧は動作し、サーマルプリンター（ESC/POS、ZPL、TSPL）は端末自身で印刷します。PDF *入力* も可能です（渡したドキュメントは端末でラスター化されます）。ペアリングが必要なのはスマホの PDF 言語プリンターだけで、選択するとペアリング画面が表示されます。
+-- **PC とペアリング済みのスマホ** — 同じネットワークで共有が有効な間、PDF ジョブは PC で描画されます（共有レンダリング、または PC 経由で印刷では PC 自身のプリンター）。PC がオフ、スリープ、外出中の場合、ジョブは PC 名を示すメッセージですぐに失敗します。黙ってキューに残ることはなく、失敗ジョブは履歴から再試行できます。
++- **スマホ・未ペアリング** — 閲覧は動作し、サーマルプリンター（ESC/POS、ZPL、TSPL）は端末自身で印刷します。PDF *入力* も可能です（渡したドキュメントは端末でラスター化されます）。ペアリングが必要なのはスマホの PDF 言語プリンターだけで（**ドキュメントをこのスマートフォンで描画** がオンなら不要）、オフのときに選択するとペアリング画面が表示されます。
++- **PC とペアリング済みのスマホ** — **ドキュメントをこのスマートフォンで描画** がオンでない限り、同じネットワークで共有が有効な間、PDF ジョブは PC で描画されます（共有レンダリング、または PC 経由で印刷では PC 自身のプリンター）。PC がオフ、スリープ、外出中の場合、ジョブは PC 名を示すメッセージですぐに失敗します。黙ってキューに残ることはなく、失敗ジョブは履歴から再試行できます。
+ - **Web プレビュー** — デザインとプレビューはブラウザーで描画されますが、印刷はできません。ジョブを受け取るローカルバックエンドがないためです。
+ - **テストと本番** — テスト印刷はサンプルデータで全パイプラインを実行し、履歴に印が付いて非表示にできます。
+ 
+-- 
+2.43.0
+
+
+From a3b9feba881fe5ffa812e53cbb8d06a65b9cf084 Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Tue, 1 Dec 2026 00:56:21 +0000
+Subject: [PATCH 3/6] feat: add documentation site row to Settings
+
+---
+ src/lib/i18n/locales/en.ts          |  2 +
+ src/lib/i18n/locales/ja.ts          |  2 +
+ src/lib/share/session.ts            | 12 ++++
+ src/pages/settings/ShareSection.tsx | 41 ++++++++++++-
+ src/test/docsSiteUrl.test.tsx       | 93 +++++++++++++++++++++++++++++
+ 5 files changed, 148 insertions(+), 2 deletions(-)
+ create mode 100644 src/test/docsSiteUrl.test.tsx
+
+diff --git a/src/lib/i18n/locales/en.ts b/src/lib/i18n/locales/en.ts
+index b99364e..9493565 100644
+--- a/src/lib/i18n/locales/en.ts
++++ b/src/lib/i18n/locales/en.ts
+@@ -1422,6 +1422,8 @@ const en = {
+     share_register: "Register",
+     share_rules:
+       "Handle: 1–32 chars, alphanumeric + _ -. Password ≥ 8 chars. Throttled 5/min per handle/IP.",
++    docs_title: "Documentation site",
++    docs_open: "Open",
+     share_signed_in: "Signed in as",
+     share_sign_out: "Sign out",
+     share_manage_account: "Profile and sign out",
+diff --git a/src/lib/i18n/locales/ja.ts b/src/lib/i18n/locales/ja.ts
+index b8237d4..77d8aa8 100644
+--- a/src/lib/i18n/locales/ja.ts
++++ b/src/lib/i18n/locales/ja.ts
+@@ -1452,6 +1452,8 @@ const ja: Translation = {
+     share_register: "登録",
+     share_rules:
+       "ハンドル: 1〜32文字の英数字と _ -。パスワード: 8文字以上。ハンドル/IPごとに毎分5回まで。",
++    docs_title: "ドキュメントサイト",
++    docs_open: "開く",
+     share_signed_in: "サインイン中:",
+     share_sign_out: "サインアウト",
+     share_manage_account: "プロフィールとサインアウト",
+diff --git a/src/lib/share/session.ts b/src/lib/share/session.ts
+index a3a81a2..822b368 100644
+--- a/src/lib/share/session.ts
++++ b/src/lib/share/session.ts
+@@ -47,6 +47,18 @@ export function normalizeServiceUrl(input: string): string | null {
+   }
+ }
+ 
++/**
++ * The documentation site that the share service hosts at `<server>/docs`,
++ * built from the configured service address. Any trailing slashes and
++ * surrounding whitespace on the address are dropped first, so the result
++ * never contains `//docs`. Returns null when no address is set, which is
++ * how Settings knows to hide the row.
++ */
++export function docsSiteUrl(serviceUrl: string | null | undefined): string | null {
++  const base = serviceUrl?.trim().replace(/\/+$/, "");
++  return base ? `${base}/docs` : null;
++}
++
+ /**
+  * Build-time default share-service address (`VITE_DEFAULT_SHARE_URL`),
+  * normalized, or null when unset or invalid. Baked into the bundle at
+diff --git a/src/pages/settings/ShareSection.tsx b/src/pages/settings/ShareSection.tsx
+index 95b1a99..d54d2ea 100644
+--- a/src/pages/settings/ShareSection.tsx
++++ b/src/pages/settings/ShareSection.tsx
+@@ -10,7 +10,12 @@ import { HandleSuggestions } from "@/components/HandleSuggestions";
+ import { describeError } from "@/lib/errors";
+ import { notifyError, notifySuccess } from "@/lib/notify";
+ import * as share from "@/lib/share/client";
+-import { defaultServiceUrl, normalizeServiceUrl } from "@/lib/share/session";
++import {
++  defaultServiceUrl,
++  docsSiteUrl,
++  normalizeServiceUrl,
++} from "@/lib/share/session";
++import { openExternalUrl } from "@/lib/appUpdate";
+ 
+ /**
+  * Settings → Account & sync: the share-service address and the
+@@ -26,13 +31,18 @@ export function ShareSection() {
+   const [sharePassword, setSharePassword] = useState("");
+   const [shareUser, setShareUser] = useState<{ handle: string } | null>(null);
+   const [shareBusy, setShareBusy] = useState(false);
++  // The saved address, not the text in the field: the docs row follows what
++  // the app actually talks to, so it never offers a half-typed address.
++  const [savedUrl, setSavedUrl] = useState<string | null>(null);
+ 
+   useEffect(() => {
+     (async () => {
+       try {
+         // A saved address wins; the build-time default only pre-fills
+         // the field on a first run before anything was saved.
+-        const url = (await share.getServiceUrl()) ?? defaultServiceUrl();
++        const saved = await share.getServiceUrl();
++        setSavedUrl(saved);
++        const url = saved ?? defaultServiceUrl();
+         if (url) setShareUrl(url);
+         const token = await share.getSessionToken();
+         if (token && url) {
+@@ -56,6 +66,7 @@ export function ShareSection() {
+     if (next === current) return;
+     const hadSession = !!(await share.getSessionToken());
+     await share.setServiceUrl(next);
++    setSavedUrl(next);
+     setShareUrl(next ?? "");
+     if (hadSession) {
+       // The session token belongs to the old server. Drop it and return to the
+@@ -107,6 +118,8 @@ export function ShareSection() {
+     }
+   };
+ 
++  const docsUrl = docsSiteUrl(savedUrl);
++
+   return (
+     <>
+       <Card>
+@@ -134,6 +147,30 @@ export function ShareSection() {
+             </p>
+           </div>
+ 
++          {docsUrl && (
++            <div
++              data-testid="settings-docs-row"
++              className="flex flex-wrap items-center justify-between gap-2 border-t pt-4"
++            >
++              <div className="min-w-0">
++                <p className="text-sm font-medium">
++                  {t("settings_page.docs_title")}
++                </p>
++                <p className="break-all text-xs text-muted-foreground">
++                  {docsUrl}
++                </p>
++              </div>
++              <Button
++                variant="outline"
++                size="sm"
++                data-testid="settings-docs-open"
++                onClick={() => void openExternalUrl(docsUrl)}
++              >
++                {t("settings_page.docs_open")}
++              </Button>
++            </div>
++          )}
++
+           {!shareUser ? (
+             <div className="space-y-3 border-t pt-4">
+               <p className="text-sm font-medium">
+diff --git a/src/test/docsSiteUrl.test.tsx b/src/test/docsSiteUrl.test.tsx
+new file mode 100644
+index 0000000..8c82dac
+--- /dev/null
++++ b/src/test/docsSiteUrl.test.tsx
+@@ -0,0 +1,93 @@
++import { beforeEach, describe, expect, it, vi } from "vitest";
++import { render, screen, waitFor, fireEvent } from "@testing-library/react";
++import { MemoryRouter } from "react-router-dom";
++import "@/lib/i18n";
++
++let savedUrl: string | null = null;
++const openExternalUrl = vi.fn(async (_url: string) => {});
++
++vi.mock("@/lib/appUpdate", () => ({
++  openExternalUrl: (url: string) => openExternalUrl(url),
++}));
++vi.mock("@/lib/share/client", () => ({
++  getServiceUrl: async () => savedUrl,
++  getSessionToken: async () => null,
++  setServiceUrl: async () => {},
++  register: async () => ({}),
++  login: async () => ({}),
++  endSession: async () => {},
++  onSessionStarted: () => () => {},
++  onSessionEnded: () => () => {},
++}));
++vi.mock("@/components/SyncStatusCard", () => ({ SyncStatusCard: () => null }));
++vi.mock("@/components/HandleSuggestions", () => ({
++  HandleSuggestions: () => null,
++}));
++
++import { docsSiteUrl } from "@/lib/share/session";
++import { ShareSection } from "@/pages/settings/ShareSection";
++
++describe("docsSiteUrl", () => {
++  it("appends /docs to the server address", () => {
++    expect(docsSiteUrl("https://share.example.com")).toBe(
++      "https://share.example.com/docs",
++    );
++  });
++
++  it("trims one or several trailing slashes and whitespace", () => {
++    expect(docsSiteUrl("https://share.example.com/")).toBe(
++      "https://share.example.com/docs",
++    );
++    expect(docsSiteUrl("  https://share.example.com///  ")).toBe(
++      "https://share.example.com/docs",
++    );
++  });
++
++  it("keeps a port and never doubles the slash", () => {
++    expect(docsSiteUrl("http://192.168.1.5:3000/")).toBe(
++      "http://192.168.1.5:3000/docs",
++    );
++  });
++
++  it("is null when no address is set", () => {
++    expect(docsSiteUrl(null)).toBeNull();
++    expect(docsSiteUrl(undefined)).toBeNull();
++    expect(docsSiteUrl("")).toBeNull();
++    expect(docsSiteUrl("   ")).toBeNull();
++  });
++});
++
++describe("Settings documentation row", () => {
++  beforeEach(() => {
++    openExternalUrl.mockClear();
++    savedUrl = null;
++  });
++
++  const renderSection = () =>
++    render(
++      <MemoryRouter>
++        <ShareSection />
++      </MemoryRouter>,
++    );
++
++  it("opens <server>/docs when a server address is saved", async () => {
++    savedUrl = "https://share.example.com";
++    renderSection();
++    const open = await screen.findByTestId("settings-docs-open");
++    expect(screen.getByTestId("settings-docs-row")).toHaveTextContent(
++      "https://share.example.com/docs",
++    );
++    fireEvent.click(open);
++    await waitFor(() =>
++      expect(openExternalUrl).toHaveBeenCalledWith(
++        "https://share.example.com/docs",
++      ),
++    );
++  });
++
++  it("is hidden when no server address is set", async () => {
++    renderSection();
++    await screen.findByLabelText("Service URL");
++    expect(screen.queryByTestId("settings-docs-row")).toBeNull();
++  });
++});
+-- 
+2.43.0
+
+
+From 61d4ed17bebd76d51ed8b204a78253678d508050 Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Tue, 1 Dec 2026 00:56:41 +0000
+Subject: [PATCH 4/6] chore: format session helper
+
+---
+ src/lib/share/session.ts | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/lib/share/session.ts b/src/lib/share/session.ts
+index 822b368..79991b4 100644
+--- a/src/lib/share/session.ts
++++ b/src/lib/share/session.ts
+@@ -54,7 +54,9 @@ export function normalizeServiceUrl(input: string): string | null {
+  * never contains `//docs`. Returns null when no address is set, which is
+  * how Settings knows to hide the row.
+  */
+-export function docsSiteUrl(serviceUrl: string | null | undefined): string | null {
++export function docsSiteUrl(
++  serviceUrl: string | null | undefined,
++): string | null {
+   const base = serviceUrl?.trim().replace(/\/+$/, "");
+   return base ? `${base}/docs` : null;
+ }
+-- 
+2.43.0
+
+
+From 2fa0f322e4d5e238a91c33ada875a6856595a675 Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Tue, 1 Dec 2026 01:04:15 +0000
+Subject: [PATCH 5/6] docs: refresh phone screenshots and add new-template and
+ HTML print preview shots
+
+---
+ docs/SCREENSHOTS.md        |  4 ++--
+ docs/SCREENSHOT_GALLERY.md | 14 ++++++++++++
+ scripts/screenshots.mjs    | 46 ++++++++++++++++++++++++++++++++++++++
+ src/lib/i18n/locales/en.ts |  2 +-
+ src/lib/i18n/locales/ja.ts |  2 +-
+ 5 files changed, 64 insertions(+), 4 deletions(-)
+
+diff --git a/docs/SCREENSHOTS.md b/docs/SCREENSHOTS.md
+index 527cbf1..4f73738 100644
+--- a/docs/SCREENSHOTS.md
++++ b/docs/SCREENSHOTS.md
+@@ -28,7 +28,7 @@ screenshots/
+ 
+ ## Committed gallery
+ 
+-`pnpm shots:gallery` is the same capture with `--platforms=windows,android-phone --themes=light --langs=en --out=docs/screenshots`. Its 24 images are committed and shown in the [Screenshot gallery](./SCREENSHOT_GALLERY.md); re-run the command after an intentional UI change and commit the refreshed files.
++`pnpm shots:gallery` is the same capture with `--platforms=windows,android-phone --themes=light --langs=en --out=docs/screenshots`. Its 26 images are committed and shown in the [Screenshot gallery](./SCREENSHOT_GALLERY.md); re-run the command after an intentional UI change and commit the refreshed files.
+ 
+ ## Options
+ 
+@@ -56,7 +56,7 @@ pnpm shots --out=shots/after
+ 
+ ## Pages covered
+ 
+-Sign-in, Print, Templates, the document Designer, the label Designer,
++Sign-in, Print, Templates, the phone-only New template dialog and HTML print preview, the document Designer, the label Designer,
+ Printers, History, Automation, Devices, Settings (general and profile) and
+ the API explorer. Edit `ROUTES` in `scripts/screenshots.mjs` to add more.
+ The label Designer shot uses a seeded scene template with sample records
+diff --git a/docs/SCREENSHOT_GALLERY.md b/docs/SCREENSHOT_GALLERY.md
+index 442f733..f65ef5c 100644
+--- a/docs/SCREENSHOT_GALLERY.md
++++ b/docs/SCREENSHOT_GALLERY.md
+@@ -111,6 +111,20 @@ The phone Designer keeps one section picker and a sticky Save. Sample data and
+ code are editable, and the More menu in the header publishes the template and
+ opens its version history; page setup and layout stay on a computer.
+ 
++### New template on a phone
++
++![New template dialog on an Android phone](./screenshots/android-phone/en-light-comfortable/new-template-dialog.png)
++
++Templates → New → New document template opens the starter-pack chooser as a
++bottom sheet, so a phone can start a template without a computer.
++
++### Print preview of an HTML document on a phone
++
++![HTML document print preview on an Android phone](./screenshots/android-phone/en-light-comfortable/print-html-preview.png)
++
++Choosing a document (HTML) template shows its page, filled with sample data,
++in the Print page's preview. Tap it to expand.
++
+ ### Designer — code on a phone
+ 
+ ![Phone Designer code editing](./screenshots/android-phone/en-light-comfortable/designer-code.png)
+diff --git a/scripts/screenshots.mjs b/scripts/screenshots.mjs
+index 6e0383b..95b6bcf 100644
+--- a/scripts/screenshots.mjs
++++ b/scripts/screenshots.mjs
+@@ -142,6 +142,40 @@ const ROUTES = [
+     path: "/template/5?section=edit&element=0",
+     phoneOnly: true,
+   },
++  // Phone flows that need a click before the picture: the New template
++  // dialog (Templates → New → Document) and the print preview of an HTML
++  // document template (the Print page defaults to a label starter).
++  {
++    name: "new-template-dialog",
++    path: "/templates",
++    phoneOnly: true,
++    action: async (page) => {
++      await page.getByRole("button", { name: "New", exact: true }).first().click();
++      await page.getByRole("menuitem", { name: /document/i }).click();
++      await page.getByRole("dialog").waitFor({ state: "visible", timeout: 10_000 });
++    },
++    expectText: "New template",
++  },
++  {
++    name: "print-html-preview",
++    path: "/print",
++    phoneOnly: true,
++    action: async (page) => {
++      await page.getByText("Label Starter 100x150").first().click();
++      await page.getByRole("dialog").getByText("Shipping Label 100x150").click();
++      // An A4 document goes to the office printer, with the seeded sample
++      // data, so the preview shows the page rather than a paper warning.
++      await page.getByText("Zebra ZD421").first().click();
++      await page.getByText("Office Laser (CUPS)").first().click();
++      await page.getByText("Not now", { exact: true }).first().click().catch(() => {});
++      await page.getByText("Sample data", { exact: true }).first().click();
++      await page.waitForTimeout(1500);
++      await page.locator("iframe").first().waitFor({ state: "visible", timeout: 10_000 });
++      await page.locator("iframe").first().scrollIntoViewIfNeeded();
++      await page.waitForTimeout(800);
++    },
++    expectText: "210 × 297 mm",
++  },
+   { name: "printers", path: "/printers" },
+   { name: "history", path: "/history" },
+   { name: "automation", path: "/automation" },
+@@ -448,6 +482,18 @@ async function main() {
+                     "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}",
+                 });
+                 await page.waitForTimeout(400);
++                if (route.action) {
++                  await route.action(page);
++                  await page.waitForTimeout(600);
++                }
++                // Fail the shot (and keep no image) when the intended screen
++                // is not showing or an error toast is on screen.
++                if (route.expectText) {
++                  await page.getByText(route.expectText).first().waitFor({ state: "visible", timeout: 10_000 });
++                }
++                if (await page.locator("[data-sonner-toast][data-type='error']").count()) {
++                  throw new Error("error toast on screen");
++                }
+                 await page.screenshot({ path: file, fullPage: FULL_PAGE });
+                 results.push({ platform, combo, route: route.name, file });
+                 if (consoleErrors.length) {
+diff --git a/src/lib/i18n/locales/en.ts b/src/lib/i18n/locales/en.ts
+index 9493565..a6f6eb1 100644
+--- a/src/lib/i18n/locales/en.ts
++++ b/src/lib/i18n/locales/en.ts
+@@ -265,7 +265,7 @@ const en = {
+     viewer_details: "Details",
+     viewer_section_aria: "Choose what to view",
+     viewer_notice:
+-      "On a phone you can create templates, change sample data, code and simple values, and publish from the ⋯ menu. Use a computer for page setup and layout; changes sync automatically.",
++      "On a phone you can create templates, change sample data, code and simple values, and publish documents from the ⋯ menu. Use a computer for page setup and layout; changes sync automatically.",
+     viewer_details_size: "Size",
+     viewer_details_sync: "Sync",
+     viewer_details_last_saved: "Last saved",
+diff --git a/src/lib/i18n/locales/ja.ts b/src/lib/i18n/locales/ja.ts
+index 77d8aa8..b007a11 100644
+--- a/src/lib/i18n/locales/ja.ts
++++ b/src/lib/i18n/locales/ja.ts
+@@ -270,7 +270,7 @@ const ja: Translation = {
+     viewer_details: "詳細",
+     viewer_section_aria: "表示するものを選択",
+     viewer_notice:
+-      "スマホではテンプレートの作成、サンプルデータ・コード・簡単な値の変更、⋯メニューからの公開ができます。ページ設定とレイアウトはPCで編集してください。変更は自動で同期されます。",
++      "スマホではテンプレートの作成、サンプルデータ・コード・簡単な値の変更、ドキュメントの⋯メニューからの公開ができます。ページ設定とレイアウトはPCで編集してください。変更は自動で同期されます。",
+     viewer_details_size: "サイズ",
+     viewer_details_sync: "同期",
+     viewer_details_last_saved: "最終保存",
+-- 
+2.43.0
+
+
+From 3300e6615cd5efd7c00775c817c6ebb04f4e24f8 Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Tue, 1 Dec 2026 01:11:35 +0000
+Subject: [PATCH 6/6] docs: correct gallery image count
+
+---
+ docs/SCREENSHOTS.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/docs/SCREENSHOTS.md b/docs/SCREENSHOTS.md
+index 4f73738..8b95164 100644
+--- a/docs/SCREENSHOTS.md
++++ b/docs/SCREENSHOTS.md
+@@ -28,7 +28,7 @@ screenshots/
+ 
+ ## Committed gallery
+ 
+-`pnpm shots:gallery` is the same capture with `--platforms=windows,android-phone --themes=light --langs=en --out=docs/screenshots`. Its 26 images are committed and shown in the [Screenshot gallery](./SCREENSHOT_GALLERY.md); re-run the command after an intentional UI change and commit the refreshed files.
++`pnpm shots:gallery` is the same capture with `--platforms=windows,android-phone --themes=light --langs=en --out=docs/screenshots`. Its 28 images are committed and shown in the [Screenshot gallery](./SCREENSHOT_GALLERY.md); re-run the command after an intentional UI change and commit the refreshed files.
+ 
+ ## Options
+ 
+-- 
+2.43.0
+

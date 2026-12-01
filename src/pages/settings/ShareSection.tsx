@@ -10,7 +10,12 @@ import { HandleSuggestions } from "@/components/HandleSuggestions";
 import { describeError } from "@/lib/errors";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import * as share from "@/lib/share/client";
-import { defaultServiceUrl, normalizeServiceUrl } from "@/lib/share/session";
+import {
+  defaultServiceUrl,
+  docsSiteUrl,
+  normalizeServiceUrl,
+} from "@/lib/share/session";
+import { openExternalUrl } from "@/lib/appUpdate";
 
 /**
  * Settings → Account & sync: the share-service address and the
@@ -26,13 +31,18 @@ export function ShareSection() {
   const [sharePassword, setSharePassword] = useState("");
   const [shareUser, setShareUser] = useState<{ handle: string } | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
+  // The saved address, not the text in the field: the docs row follows what
+  // the app actually talks to, so it never offers a half-typed address.
+  const [savedUrl, setSavedUrl] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
         // A saved address wins; the build-time default only pre-fills
         // the field on a first run before anything was saved.
-        const url = (await share.getServiceUrl()) ?? defaultServiceUrl();
+        const saved = await share.getServiceUrl();
+        setSavedUrl(saved);
+        const url = saved ?? defaultServiceUrl();
         if (url) setShareUrl(url);
         const token = await share.getSessionToken();
         if (token && url) {
@@ -56,6 +66,7 @@ export function ShareSection() {
     if (next === current) return;
     const hadSession = !!(await share.getSessionToken());
     await share.setServiceUrl(next);
+    setSavedUrl(next);
     setShareUrl(next ?? "");
     if (hadSession) {
       // The session token belongs to the old server. Drop it and return to the
@@ -107,6 +118,8 @@ export function ShareSection() {
     }
   };
 
+  const docsUrl = docsSiteUrl(savedUrl);
+
   return (
     <>
       <Card>
@@ -133,6 +146,30 @@ export function ShareSection() {
               {t("settings_page.share_url_hint")}
             </p>
           </div>
+
+          {docsUrl && (
+            <div
+              data-testid="settings-docs-row"
+              className="flex flex-wrap items-center justify-between gap-2 border-t pt-4"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-medium">
+                  {t("settings_page.docs_title")}
+                </p>
+                <p className="break-all text-xs text-muted-foreground">
+                  {docsUrl}
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="settings-docs-open"
+                onClick={() => void openExternalUrl(docsUrl)}
+              >
+                {t("settings_page.docs_open")}
+              </Button>
+            </div>
+          )}
 
           {!shareUser ? (
             <div className="space-y-3 border-t pt-4">

@@ -855,6 +855,36 @@ describe("phone Designer page", () => {
     expect(document.querySelector("div.cm-editor")).toBeNull();
   });
 
+  it("offers publishing from the header menu, as the desktop toolbar does", async () => {
+    invoke.mockImplementation(async (cmd: string) => {
+      if (
+        cmd === "list_templates" ||
+        cmd === "list_fonts" ||
+        cmd === "list_printers" ||
+        cmd === "list_datasets" ||
+        cmd === "list_profiles"
+      )
+        return [];
+      if (cmd === "get_template")
+        return {
+          ...TEMPLATE_ROW,
+          origin: "own",
+          remote_id: "11111111-2222-3333-4444-555555555555",
+          server_id: "11111111-2222-3333-4444-555555555555",
+          published_at: null,
+        };
+      return null;
+    });
+    renderDesigner();
+    await screen.findByTestId("designer-phone-sections");
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.keyDown(more, { key: "Enter" });
+    const toggle = await screen.findByTestId("template-visibility-menu");
+    // A template on the server can be switched Public from a phone.
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(toggle).not.toHaveAttribute("data-disabled");
+  });
+
   it("offers sample data as the one editable section, with a sticky Save", async () => {
     renderDesigner();
     await screen.findByTestId("designer-phone-sections");

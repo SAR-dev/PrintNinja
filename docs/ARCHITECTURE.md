@@ -13,13 +13,13 @@ plain words used here are collected in the [glossary](./GLOSSARY.md).
 flowchart LR
     subgraph LAN["Local network"]
         PC["PC (Windows or Linux) — renders and prints"]
-        PH["Phone (Android) — lays pages out, prints thermal on-device"]
+        PH["Phone (Android) — lays pages out, prints thermal on-device, can render documents itself"]
         PR["Printers — office PDF, receipts, labels"]
         SCRIPTS["Scripts and POS on the PC"]
     end
     Srv["Share service (cloud) — accounts, templates, fonts"]
     PC <-->|pairing code, then a device token| PH
-    PC -->|PDF jobs: renders, returns finished bytes| PH
+    PC -->|PDF jobs, unless the phone renders them itself: renders, returns finished bytes| PH
     PH -->|bytes| PR
     PC -->|bytes| PR
     SCRIPTS -->|local API| PC
@@ -28,9 +28,11 @@ flowchart LR
 
 One machine does the heavy work: a **PC** (Windows or Linux) can render a
 design into an image or PDF and can print. A **phone** lays pages out and
-renders receipt and label jobs itself; producing a PDF from a template is
-the one step it cannot take, so a phone that prints to a PDF-language
-printer pairs with a PC that does that step for it. An *existing* PDF
+renders receipt and label jobs itself. Producing a PDF from an HTML template
+is the one step it normally hands over, so a phone that prints to a
+PDF-language printer pairs with a PC that does that step for it — unless
+**Render documents on this phone** is on, in which case the phone's own
+built-in browser (the Android WebView) does it and no PC is needed. An *existing* PDF
 document is for PDF-language printers: a command-language (thermal) head
 cannot read one, so the app refuses such a job.
 The **share service** in the cloud stores accounts, templates and fonts; it
@@ -59,7 +61,8 @@ never stretched, and the preview can never lie about what will print.
 
 The highlighted stage — producing the image or PDF — is the only one that can
 run on a different machine: a phone that must produce a PDF hands the job to
-its paired PC and takes back the finished bytes, while receipt and label
+its paired PC and takes back the finished bytes (or, with **Render documents
+on this phone** on, produces it with its own WebView), while receipt and label
 jobs are produced on the phone itself. Everything before and after that step
 stays on the device that owns the printer.
 
@@ -108,18 +111,23 @@ sequenceDiagram
     alt thermal (receipt, label) — pair not needed
         P->>P: lay pages on sheets, render to dots on the phone
         P->>R: send bytes
-    else PDF-language job — pair needed
+    else PDF-language job, Render on this phone off — pair needed
         P->>P: lay pages on sheets
         P->>C: finished document + paper, language, resolution
         C-->>P: finished bytes
         P->>R: send bytes
         P->>P: history row ("rendered by PC")
+    else PDF-language job, Render on this phone on — pair not needed
+        P->>P: lay pages on sheets, render to PDF with the phone's WebView
+        P->>R: send bytes
     end
 ```
 
 The direction is fixed: **a phone asks a PC, never the other way round.**
 For a PDF the phone does everything up to laying the pages out, sends the
-finished document, and the PC returns the finished bytes. The PC never touches the
+finished document, and the PC returns the finished bytes. (With **Render
+documents on this phone** on, the phone makes the PDF itself and nothing is
+sent anywhere.) The PC never touches the
 phone's printers, templates, data or history, and the phone still sends the
 bytes to the printer and writes its own history row. Because the document is
 the finished page, it contains the print's real content — which is why
@@ -146,7 +154,9 @@ flowchart TD
     D -- desktop --> E[Check the job's timings for the slow or failed stage]
     D -- phone --> H{PDF job?}
     H -- thermal --> E
-    H -- PDF --> F{Paired PC on and awake?}
+    H -- PDF --> I{Render on this phone on?}
+    I -- yes --> E
+    I -- no --> F{Paired PC on and awake?}
     F -- no --> F1[Job names the PC; retry from History when it is back]
     F -- yes --> G{Print via PC?}
     G -- yes --> G1[Template mismatch? tap Sync — the wrong version is refused, never printed]
@@ -166,9 +176,10 @@ timings, so the answer is in History, not in the log.
 - **Phone, unpaired** — browsing works, and thermal printers (ESC/POS,
   ZPL, TSPL) print on the device itself, including PDF *input* (a
   submitted document rasterises on the device). Only PDF-language
-  printers on the phone need a pair; choosing one offers the pairing
-  screen.
-- **Phone paired with a PC** — PDF jobs render on the PC while it is on
+  printers on the phone need a pair, unless **Render documents on this
+  phone** is on; without it, choosing one offers the pairing screen.
+- **Phone paired with a PC** — unless **Render documents on this phone**
+  is on, PDF jobs render on the PC while it is on
   the same network and sharing (shared rendering, or the PC's own printers
   with Print via PC). When the PC is off, asleep or away, the job fails at
   once with a message that names the PC; nothing is queued silently, and
