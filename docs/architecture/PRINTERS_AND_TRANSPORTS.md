@@ -169,7 +169,8 @@ and which transports exist.
   peer is probed. Unlike the thermal raster path, that WebView runs scripts:
   the layout's pagination script adds a sheet per page of content past the
   first, and Kotlin waits (bounded, 5 s) for the frame count to settle
-  before drawing. A PDF
+  before drawing. The thermal raster WebView runs scripts too, so it can
+  capture every paginated sheet. A PDF
 *input* job (an existing document instead of a template) is for
 PDF-language printers: a thermal head cannot consume a PDF, so the job
 is refused. Network

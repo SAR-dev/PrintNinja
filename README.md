@@ -72,7 +72,7 @@ Mac computers are not supported for printing. 🍎
 This takes about five minutes. ⏱️ The **Setup checklist** in **Settings** walks you through the same steps inside the app.
 
 1. 🖨️ **Add a printer.** Open **Printers**, then choose **Add printer**. Network, system, USB and Bluetooth printers all work. Press **Test Print** to make sure it is connected.
-2. 🎨 **Make a template.** Open **Templates**, press **New**, and pick **New label template** (for a thermal printer) or **New document template** (for a regular one). The Designer opens for you: a label template starts from a starter you pick (Shipping label, Product price, Address, Asset tag, Name badge, or a Blank label) and arrange on a canvas, and a document template starts from a ready-made example (Receipt, Invoice, Shipping Label, …) that you edit.
+2. 🎨 **Make a template.** Open **Templates**, press **New**, and pick **New label template** (for a thermal printer) or **New document template** (for a regular or thermal printer). The Designer opens for you: a label template starts from a starter you pick (Shipping label, Product price, Address, Asset tag, Name badge, or a Blank label) and arrange on a canvas, and a document template starts from a ready-made example (Receipt, Invoice, Shipping Label, …) that you edit.
 3. ▶️ **Print.** Open **Print**, choose your printer and template, add your information (sample data, a link to your data, or a CSV file), choose how many copies, check the preview and press **Print**.
 4. ✅ **Check the result.** **History** lists every job with a clear success or failure message. Reprint or retry from there.
 
@@ -117,7 +117,8 @@ An Android phone can print straight to a Bluetooth or USB receipt or label print
 | Problem | Try this |
 |---|---|
 | 🔤 A receipt or label printer prints pages of strange characters | In **Printers**, edit the printer and set **Language** to **ESC/POS** (most receipt printers) or **ZPL**, **TSPL** or **CPCL** (label printers). |
-| 📄 A PDF will not print on a receipt or label printer | A thermal head cannot read a PDF. Send the file to a document (office) printer — or design a **label template** for that job. |
+| 📄 A PDF will not print on a receipt or label printer | A thermal head cannot read a PDF. Send the file to a document (office) printer, or print a **document template** (HTML) to the thermal printer — each sheet becomes a label. |
+| 🏷️ A multi-record document prints only one label | Update to a version with multi-sheet document printing. Jobs above 200 sheets are refused with a clear message; split them into smaller jobs. |
 | 🔌 My USB printer is not in the list | Install it in Windows or Linux first. It then appears under **System**. |
 | 🐧 Printing on Linux fails | Install CUPS and Chromium or Chrome. |
 | 🪟 Windows says "Edge produced no PDF" | If PrintNinja runs as administrator, restart it normally. Otherwise run **Settings → Diagnostics → Fix PC printing**. |

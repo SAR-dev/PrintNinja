@@ -28,6 +28,10 @@ Pair it in your device's Bluetooth settings, then add it in PrintNinja as **Blue
 - **A few characters, then nothing:** the printer's head is slower than the Bluetooth pipe and is dropping the overflow. PrintNinja already spaces the write out in small chunks with a short pause between them; if your model still drops bytes, open the printer, go to **Advanced**, and make it slower still — a smaller **chunk size** and/or a longer **write pause** (leaving a field blank returns it to the built-in default).
 - **Everything is there but cut off / squeezed:** the **paper width** in PrintNinja does not match the paper in the printer — set it to the width you loaded (54 mm for a 2-inch roll, 80 mm for a 3-inch roll) and re-test.
 
+**🧾 A document template job on a thermal printer fails with a sheet-count message.**
+- **"above the 200-sheet limit":** the job would print more than 200 labels or receipt segments. Split the data into smaller jobs (each sheet is one record plus any overflow pages).
+- **"screenshot surface" or "raster surface":** the sheets are too tall for one render surface on this device. Shorten the design or print fewer records at a time. Nothing is sent to the head in either case.
+
 **🧩 I want to use my printer's own driver instead.**
 In **Printers**, edit the printer and turn on **Print through the OS driver**. The printer must already be installed on your computer under the same name. PrintNinja then does exactly that and never switches between methods on its own.
 

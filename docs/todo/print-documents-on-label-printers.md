@@ -35,7 +35,7 @@ Status: in progress. Tick a box only after its change is committed.
   multi-sheet refusal to captures that are genuinely impossible.
 - [x] 1.6 Update/add tests: trait defaults, slicing, per-language frame
   counts, overflow, cap, and unchanged single-sheet bytes.
-- [ ] 1.7 Update LIMITATIONS, TROUBLESHOOTING, README, CHANGELOG and the
+- [x] 1.7 Update LIMITATIONS, TROUBLESHOOTING, README, CHANGELOG and the
   TEST_CHECKLIST for the new behavior.
 
 ## 2. WP2 — configurable 1-bit conversion

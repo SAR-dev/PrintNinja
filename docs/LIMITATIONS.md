@@ -17,6 +17,8 @@ These are not bugs. They are things we looked at and decided not to build — or
 
 **🐧 On Linux, USB printers go through CUPS.** Create a CUPS queue — a **raw** queue for thermal and label printers, for example `lpadmin -p MyPrinter -m raw -v usb://...` — and add it in PrintNinja as a **System** printer. Bluetooth dials the paired device directly instead.
 
+**📄 Document jobs on thermal printers stop at 200 sheets.** The cap matches the layout's own limit, so one job cannot grow without bound. Very tall jobs can also hit the browser's screenshot-surface or the Android bitmap limit; those fail with a message asking for fewer sheets rather than printing only part of the job. The bytes have only been checked against simulated printers, not a real head.
+
 **📡 Some printers cannot be asked "are you ready to print?"** Before a raw job is sent, ESC/POS, ZPL and TSPL printers are asked. CPCL and raster have no status query with a documented answer, so those printers are treated as always ready.
 
 **🔓 Raw TCP printers talk in the clear.** There is no encryption and no sign-in for these, and the app shows a visible "not encrypted" note for them. Use them only on a network you trust.
