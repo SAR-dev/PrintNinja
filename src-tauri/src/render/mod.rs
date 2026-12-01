@@ -366,9 +366,7 @@ impl PdfRenderer {
         // resolution and thresholds on the device (PLAN §4). It runs no
         // evaluate, so the sheet count is the static one.
         #[cfg(target_os = "android")]
-        let result = Self::android_webview_raster(html, w_px, h_px)
-            .await
-            .map(|(raster, sheets)| (vec![raster], sheets));
+        let result = Self::android_webview_raster(html, w_px, h_px).await;
 
         #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
         let result = Err(anyhow!(
@@ -439,8 +437,8 @@ impl PdfRenderer {
     }
 
     /// Android: the WebView renders at the head's own resolution (1 CSS px
-    /// = 1 dot) and thresholds on the device (PLAN §4). Kotlin writes the
-    /// packed dots to a cache-dir file, which this reads and deletes.
+    /// = 1 dot) and thresholds on the device (PLAN §4). Kotlin writes one
+    /// packed-dot file per sheet; this reads and deletes all of them.
     ///
     /// The deadline sits above Kotlin's own 60 s render watchdog (see
     /// `renderTimeoutMs` in `AndroidPrintPlugin`), like the USB path's
@@ -451,7 +449,7 @@ impl PdfRenderer {
         html: &str,
         w_px: usize,
         h_px: usize,
-    ) -> Result<(crate::render::raster::RasterImage, u32)> {
+    ) -> Result<(Vec<crate::render::raster::RasterImage>, u32)> {
         use tauri_plugin_android_print::AndroidPrintExt;
 
         const ANDROID_RENDER_DEADLINE: std::time::Duration = std::time::Duration::from_secs(75);
@@ -477,27 +475,37 @@ impl PdfRenderer {
         .map_err(|e| anyhow!("the Android raster render task failed: {e}"))?
         .map_err(|e| anyhow!("the Android WebView could not rasterize the job: {e}"))?;
 
-        let bytes = tokio::fs::read(&res.path).await?;
-        let _ = tokio::fs::remove_file(&res.path).await;
-
-        // Length for the error message, taken before `bytes` moves into
-        // `from_packed` (the closure may not borrow it afterwards).
-        let dot_bytes = bytes.len();
-        let raster = crate::render::raster::RasterImage::from_packed(
-            res.width as usize,
-            res.height as usize,
-            bytes,
-        )
-        .ok_or_else(|| {
-            anyhow!(
-                "raster size mismatch from the Android WebView: {dot_bytes} bytes for {}x{} dots",
-                res.width,
-                res.height
-            )
-        })?;
-        // No evaluate channel on this path: the static count is all the
-        // pipeline can know (same as one-shot screenshots below).
-        Ok((raster, crate::render::layout::count_static_sheets(html)))
+        let width = res.width as usize;
+        let height = res.height as usize;
+        let sheets = res.sheets.max(1) as usize;
+        // Older plugins answer with only `path`; newer ones send every sheet.
+        let paths = if res.paths.is_empty() {
+            vec![res.path.clone()]
+        } else {
+            res.paths.clone()
+        };
+        if paths.len() != sheets {
+            anyhow::bail!(
+                "the Android WebView reported {sheets} sheets but wrote {} files",
+                paths.len()
+            );
+        }
+        let mut rasters = Vec::with_capacity(sheets);
+        for path in &paths {
+            let bytes = tokio::fs::read(path).await?;
+            let _ = tokio::fs::remove_file(path).await;
+            let dot_bytes = bytes.len();
+            let raster =
+                crate::render::raster::RasterImage::from_packed(width, height, bytes).ok_or_else(
+                    || {
+                        anyhow!(
+                            "raster size mismatch from the Android WebView: {dot_bytes} bytes for {width}x{height} dots"
+                        )
+                    },
+                )?;
+            rasters.push(raster);
+        }
+        Ok((rasters, sheets as u32))
     }
 
     /// Headless Edge `--screenshot` at `w_px`×`h_px`, thresholded to dots.

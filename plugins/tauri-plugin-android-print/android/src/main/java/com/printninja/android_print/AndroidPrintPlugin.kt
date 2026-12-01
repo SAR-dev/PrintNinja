@@ -109,6 +109,9 @@ private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWOR
  */
 const val RASTER_RENDER_TIMEOUT_MS = 60_000L
 
+/** Largest WebView bitmap we will allocate for a multi-sheet raster. */
+const val MAX_CAPTURE_HEIGHT_PX = 16_000
+
 /**
  * The device-side half of thermal printing (PLAN §4): renders [html] in
  * a WebView measured at the head's own resolution — 1 CSS px = 1
@@ -122,21 +125,24 @@ const val RASTER_RENDER_TIMEOUT_MS = 60_000L
  * desktop screenshot path's `--force-device-scale-factor=1` — no
  * resampling anywhere.
  *
- * [onSettled] fires exactly once, on the main thread, with the file on
- * success or the reason on failure (the file is deleted then). The
- * caller reads the file and deletes it.
+ * [onSettled] fires exactly once, on the main thread, with one packed-dot
+ * file per sheet on success or the reason on failure (partial files are
+ * deleted then). The caller reads the files and deletes them.
  *
  * Top-level (not a plugin member) like [dotsFromArgb]: it needs only a
  * [Context], so the instrumented test can call it without constructing
  * the plugin; the `@Command` [AndroidPrintPlugin.htmlToRaster] is the
  * production entry point.
  */
+/** One render's packed-dot files, in sheet order (first sheet first). */
+data class RenderedDots(val files: List<File>)
+
 fun renderDots(
     context: Context,
     html: String,
     widthPx: Int,
     heightPx: Int,
-    onSettled: (Result<File>) -> Unit,
+    onSettled: (Result<RenderedDots>) -> Unit,
 ) {
     val config = Configuration(context.resources.configuration)
     config.densityDpi = 160
@@ -146,10 +152,10 @@ fun renderDots(
     // render, like htmlToPdf: a callback that arrives after the
     // deadline must not answer a second time.
     val claimed = AtomicBoolean(false)
-    var tmp: File? = null
+    var files: List<File> = emptyList()
     var view: WebView? = null
 
-    fun settle(outcome: Result<File>) {
+    fun settle(outcome: Result<RenderedDots>) {
         if (claimed.compareAndSet(false, true)) {
             onSettled(outcome)
         }
@@ -159,11 +165,12 @@ fun renderDots(
     // main-looper handler is the equivalent.
     Handler(Looper.getMainLooper()).post {
         try {
-            val f = File.createTempFile("pn_raster_", ".bin", rasterContext.cacheDir)
-            tmp = f
             val v = WebView(rasterContext)
             view = v
-            v.settings.javaScriptEnabled = false
+            // The document layout uses PAGINATE_SCRIPT to add sheets for
+            // content taller than one design page. Scripts must be on for
+            // thermal raster too, not just for the PDF path.
+            v.settings.javaScriptEnabled = true
             v.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
@@ -171,19 +178,44 @@ fun renderDots(
                         settle(Result.failure(Exception("web view gone")))
                         return
                     }
-                    val error = captureDots(view, f, widthPx, heightPx)
-                    if (error == null) {
-                        settle(Result.success(f))
-                    } else {
-                        f.delete()
-                        settle(Result.failure(Exception(error)))
+                    // Wait for pagination, then read the real sheet count
+                    // from the DOM. A failed evaluation settles with an
+                    // error instead of printing only the first sheet.
+                    val script = "(window.__pnPaginate ? window.__pnPaginate() : Promise.resolve())." +
+                        "then(function(){return document.querySelectorAll('.pn-sheet').length})." +
+                        "catch(function(){return -1})"
+                    v.evaluateJavascript(script) { value ->
+                        val sheets = value.trim().trim('"').toIntOrNull() ?: -1
+                        if (sheets < 1) {
+                            settle(Result.failure(Exception("could not count rendered sheets")))
+                            return@evaluateJavascript
+                        }
+                        if (heightPx * sheets > MAX_CAPTURE_HEIGHT_PX) {
+                            settle(
+                                Result.failure(
+                                    Exception(
+                                        "job needs ${heightPx * sheets} px of raster surface " +
+                                            "(limit $MAX_CAPTURE_HEIGHT_PX px); print fewer sheets at a time",
+                                    ),
+                                ),
+                            )
+                            return@evaluateJavascript
+                        }
+                        try {
+                            val rendered = captureDots(v, widthPx, heightPx, sheets)
+                            files = rendered
+                            settle(Result.success(RenderedDots(rendered)))
+                        } catch (e: Exception) {
+                            files.forEach { it.delete() }
+                            settle(Result.failure(e))
+                        }
                     }
                 }
             }
             Handler(Looper.getMainLooper()).postDelayed(
                 {
                     view?.destroy()
-                    tmp?.delete()
+                    files.forEach { it.delete() }
                     settle(
                         Result.failure(
                             Exception("render timed out after ${RASTER_RENDER_TIMEOUT_MS / 1000}s"),
@@ -195,51 +227,55 @@ fun renderDots(
             v.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
         } catch (e: Exception) {
             view?.destroy()
-            tmp?.delete()
+            files.forEach { it.delete() }
             settle(Result.failure(e))
         }
     }
 }
 
 /**
- * Draws a loaded WebView into exactly [widthPx] × [heightPx] device
- * pixels and thresholds the result to 1-bit dots written to [outFile].
+ * Draws a loaded WebView into [widthPx] × ([heightPx] × [sheets]) device
+ * pixels, then thresholds each sheet slice to its own packed-dot file.
  * The view must have been created from a 160 dpi context (see
- * [renderDots]) so that 1 CSS px = 1 device px and nothing is
- * resampled.
+ * [renderDots]) so that 1 CSS px = 1 device px and nothing is resampled.
  *
- * First sheet only (D4.3): the canvas is exactly the sheet size, so
- * content below it — later sheets — is clipped.
- *
- * Returns `null` on success, or why the capture failed. The view is
- * released on both paths.
+ * The files come back in sheet order. On failure every partial file is
+ * deleted and the view is released, so nothing leaks into the cache dir.
  */
-private fun captureDots(view: WebView, outFile: File, widthPx: Int, heightPx: Int): String? {
+private fun captureDots(view: WebView, widthPx: Int, heightPx: Int, sheets: Int): List<File> {
+    val files = ArrayList<File>(sheets)
     try {
         view.measure(
             View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
-        val contentHeightPx = maxOf(view.measuredHeight, heightPx)
+        val contentHeightPx = maxOf(view.measuredHeight, heightPx * sheets)
         view.layout(0, 0, widthPx, contentHeightPx)
 
-        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(widthPx, heightPx * sheets, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bmp)
             // A page that paints nothing stays white, and white is no dot.
             canvas.drawColor(Color.WHITE)
             view.draw(canvas)
 
-            val pixels = IntArray(widthPx * heightPx)
-            bmp.getPixels(pixels, 0, widthPx, 0, 0, widthPx, heightPx)
-            FileOutputStream(outFile).use { it.write(dotsFromArgb(pixels, widthPx, heightPx)) }
+            val pixels = IntArray(widthPx * heightPx * sheets)
+            bmp.getPixels(pixels, 0, widthPx, 0, 0, widthPx, heightPx * sheets)
+            for (k in 0 until sheets) {
+                val file = File.createTempFile("pn_raster_", ".bin", view.context.cacheDir)
+                files.add(file)
+                val slice = IntArray(widthPx * heightPx)
+                System.arraycopy(pixels, k * widthPx * heightPx, slice, 0, widthPx * heightPx)
+                FileOutputStream(file).use { it.write(dotsFromArgb(slice, widthPx, heightPx)) }
+            }
         } finally {
             bmp.recycle()
         }
-        return null
+        return files
     } catch (e: Exception) {
         Log.e(TAG, "raster capture failed", e)
-        return "raster capture failed: ${e.message}"
+        files.forEach { it.delete() }
+        throw e
     } finally {
         view.destroy()
     }
@@ -633,10 +669,10 @@ class AndroidPrintPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
-     * Renders HTML to a 1-bit raster at the printer's own resolution and
-     * resolves with the path of a file holding the packed dots — the
-     * device-side half of thermal printing (PLAN §4). The caller reads the
-     * file and deletes it.
+     * Renders HTML to one 1-bit raster per sheet at the printer's own
+     * resolution and resolves with their paths — the device-side half of
+     * thermal printing (PLAN §4). The caller reads the files and deletes
+     * them. `path` still names sheet 1 for older callers.
      *
      * Same main-thread contract as [htmlToPdf]: Tauri invokes this on the
      * main thread, so it must return at once and let the callbacks answer.
@@ -653,12 +689,17 @@ class AndroidPrintPlugin(private val activity: Activity) : Plugin(activity) {
 
         renderDots(activity, html, widthPx, heightPx) {
             if (it.isSuccess) {
-                val file = it.getOrThrow()
+                val files = it.getOrThrow().files
+                val paths = org.json.JSONArray()
+                files.forEach { paths.put(it.absolutePath) }
                 invoke.resolve(
                     JSObject()
-                        .put("path", file.absolutePath)
+                        // The legacy fields keep older Rust callers working.
+                        .put("path", files[0].absolutePath)
                         .put("width", widthPx)
-                        .put("height", heightPx),
+                        .put("height", heightPx)
+                        .put("sheets", files.size)
+                        .put("paths", paths),
                 )
             } else {
                 invoke.reject(it.exceptionOrNull()?.message ?: "raster render failed")

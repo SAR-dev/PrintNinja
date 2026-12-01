@@ -27,7 +27,7 @@ Status: in progress. Tick a box only after its change is committed.
   all static sheets, then find the post-pagination count (a `--dump-dom` pass)
   before capturing. Refuse if the count cannot be established; never drop
   sheets silently.
-- [ ] 1.4 Extend the Android plugin: scripts on for thermal raster, wait for
+- [x] 1.4 Extend the Android plugin: scripts on for thermal raster, wait for
   pagination, draw and threshold every sheet, return a response that carries
   all sheets while keeping the old fields working. Wire the Rust wrapper to
   read all sheets.

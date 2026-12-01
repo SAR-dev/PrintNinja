@@ -31,12 +31,24 @@ pub struct HtmlToRasterRequest {
 
 /// The packed-dot file the Kotlin `htmlToRaster` command wrote. The caller
 /// reads the file and deletes it.
+fn one_sheet() -> u32 {
+    1
+}
+
+/// The packed-dot files the Kotlin `htmlToRaster` command wrote, one per
+/// sheet. `path`/`width`/`height` still describe sheet 1 for older callers;
+/// `sheets` and `paths` carry the full multi-sheet result and default to a
+/// single sheet when an older plugin answers.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HtmlToRasterResponse {
     pub path: String,
     pub width: u32,
     pub height: u32,
+    #[serde(default = "one_sheet")]
+    pub sheets: u32,
+    #[serde(default)]
+    pub paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -748,5 +760,17 @@ mod tests {
         assert_eq!(r.path, "/data/user/0/com.printninja/cache/pn_raster_1.bin");
         assert_eq!(r.width, 320);
         assert_eq!(r.height, 240);
+        assert_eq!(r.sheets, 1);
+        assert!(r.paths.is_empty());
+    }
+
+    #[test]
+    fn html_to_raster_response_parses_a_multi_sheet_object() {
+        let r: HtmlToRasterResponse = serde_json::from_str(
+            r#"{"path":"/cache/a.bin","width":320,"height":24,"sheets":3,"paths":["/cache/a.bin","/cache/b.bin","/cache/c.bin"]}"#,
+        )
+        .unwrap();
+        assert_eq!(r.sheets, 3);
+        assert_eq!(r.paths.len(), 3);
     }
 }
