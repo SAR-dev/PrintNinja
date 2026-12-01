@@ -11,8 +11,9 @@
 //   pnpm check --keep-going    do not stop at the first failure
 //   pnpm check --list          print the steps and exit
 //
-// The fast set: install, Biome lint, check:tauri-args, vitest, tsc + vite
-// build, API client drift, server typecheck / arch / tests, OpenAPI drift.
+// The fast set: resources preflight, install, Biome lint, check:tauri-args,
+// vitest, tsc + vite build, API client drift, server typecheck / arch / tests,
+// OpenAPI drift.
 // The Rust steps need ./dist, which the web build produces, so the fast
 // set always runs first.
 
@@ -39,6 +40,8 @@ const cargo = "--manifest-path src-tauri/Cargo.toml";
 
 /** @type {{name: string, cmd: string, env?: Record<string,string>, drift?: string}[]} */
 const steps = [
+  // First, so a busy or nearly-full machine fails before any build starts.
+  { name: "resources", cmd: "pnpm check:resources" },
   { name: "install", cmd: "pnpm install --frozen-lockfile" },
   { name: "lint", cmd: "pnpm lint" },
   { name: "tauri args", cmd: "pnpm check:tauri-args" },
