@@ -45,6 +45,8 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+## [2026.1201.0] - 2026-12-01
+
 ### Fixed
 
 - **Publish templates from your phone.** Open a template, tap **More** in the header and switch it to Public (or back to Private). Version history is there too.
@@ -72,9 +74,3 @@ Only use the headings you actually have entries for.
 ### Fixed
 
 - **Label previews fit your phone.** The canvas now scales to the screen instead of clipping the right edge, and a label opens with its own saved sample data so its fields are filled in. Switch templates from the phone header.
-
-## [2026.1130.3] - 2026-11-30
-
-### Added
-
-- **See your sample values on a phone.** The label preview now switches between filled sample data and the raw template fields, so you can see what each value fills in.
