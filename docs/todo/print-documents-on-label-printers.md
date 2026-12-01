@@ -49,14 +49,11 @@ Status: in progress. Tick a box only after its change is committed.
 - [x] 2.3 Add binarization controls to the printer edit form with English and
   Japanese strings.
 
-## 3. WP3 — small-label design aids
+## 3. WP3 — small-label design aids (deferred)
 
-- [ ] 3.1 Show a 1-bit preview at printer dpi for document templates if one
-  does not already exist.
-- [ ] 3.2 Warn before printing on unreadably small text or light grays that
-  will vanish at the current threshold.
-- [ ] 3.3 Add starter document template packs for 40x30 mm labels and 58 mm
-  receipts.
+Deferred after WP1/WP2: preview parity (3.1), readability warnings (3.2) and
+starter packs (3.3) are UI work that depends on the binarization settings
+landing first and on the preview path, which has not been wired yet.
 
 ## 4. Deferred
 
