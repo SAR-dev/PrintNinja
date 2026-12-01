@@ -45,6 +45,10 @@ Only use the headings you actually have entries for.
 
 ## Unreleased
 
+### Fixed
+
+- **Publish templates from your phone.** Open a template, tap **More** in the header and switch it to Public (or back to Private). Version history is there too.
+
 ## [2026.1130.7] - 2026-11-30
 
 ### Added

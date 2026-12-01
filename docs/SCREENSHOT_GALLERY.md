@@ -107,8 +107,23 @@ Template rows collapse into cards with compact actions for the small viewport.
 
 ![Designer on an Android phone](./screenshots/android-phone/en-light-comfortable/designer.png)
 
-The phone Designer keeps one section picker and a sticky Save. Sample data is
-editable; everything else stays on a computer.
+The phone Designer keeps one section picker and a sticky Save. Sample data and
+code are editable, and the More menu in the header publishes the template and
+opens its version history; page setup and layout stay on a computer.
+
+### New template on a phone
+
+![New template dialog on an Android phone](./screenshots/android-phone/en-light-comfortable/new-template-dialog.png)
+
+Templates → New → New document template opens the starter-pack chooser as a
+bottom sheet, so a phone can start a template without a computer.
+
+### Print preview of an HTML document on a phone
+
+![HTML document print preview on an Android phone](./screenshots/android-phone/en-light-comfortable/print-html-preview.png)
+
+Choosing a document (HTML) template shows its page, filled with sample data,
+in the Print page's preview. Tap it to expand.
 
 ### Designer — code on a phone
 

@@ -92,9 +92,10 @@ export function DesignerTopBar({
       />
     </div>
   ) : isPhone ? (
-    // The viewer shows the open template: the header names it, and the
-    // overflow menu's editing actions do not exist on a phone. The
-    // switcher is how a phone picks which label to look at.
+    // The header names the open template. The switcher is how a phone
+    // picks which template to open; the overflow menu carries the same
+    // Public/Private (publish to the server) toggle and version history
+    // as the desktop toolbar, so a phone can publish too.
     <PageHeader
       title={templateName || t("designer.title")}
       description={t("pages.designer")}
@@ -105,6 +106,15 @@ export function DesignerTopBar({
         onSelect={(tpl) => onSwitchTemplate(tpl.id)}
         align="right"
         compact
+      />
+      <DesignerOverflowMenu
+        published={!!remoteId && !!publishedAt}
+        remoteId={remoteId}
+        readOnly={readOnly}
+        busy={pending != null}
+        dirty={dirty}
+        onVisibilityChange={(v) => void onVisibilityChange(v)}
+        onHistory={onHistory}
       />
     </PageHeader>
   ) : (

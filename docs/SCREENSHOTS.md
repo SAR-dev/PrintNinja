@@ -28,7 +28,7 @@ screenshots/
 
 ## Committed gallery
 
-`pnpm shots:gallery` is the same capture with `--platforms=windows,android-phone --themes=light --langs=en --out=docs/screenshots`. Its 24 images are committed and shown in the [Screenshot gallery](./SCREENSHOT_GALLERY.md); re-run the command after an intentional UI change and commit the refreshed files.
+`pnpm shots:gallery` is the same capture with `--platforms=windows,android-phone --themes=light --langs=en --out=docs/screenshots`. Its 28 images are committed and shown in the [Screenshot gallery](./SCREENSHOT_GALLERY.md); re-run the command after an intentional UI change and commit the refreshed files.
 
 ## Options
 
@@ -56,7 +56,7 @@ pnpm shots --out=shots/after
 
 ## Pages covered
 
-Sign-in, Print, Templates, the document Designer, the label Designer,
+Sign-in, Print, Templates, the phone-only New template dialog and HTML print preview, the document Designer, the label Designer,
 Printers, History, Automation, Devices, Settings (general and profile) and
 the API explorer. Edit `ROUTES` in `scripts/screenshots.mjs` to add more.
 The label Designer shot uses a seeded scene template with sample records

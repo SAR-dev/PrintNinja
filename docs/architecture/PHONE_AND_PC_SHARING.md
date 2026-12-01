@@ -5,9 +5,12 @@
 
 Producing the image or PDF (the "Produce output" step of the
 [backend pipeline](../ARCHITECTURE.md#the-backend-pipeline)) is by far the
-most expensive part of a print, and a phone does not do it at all. A phone is
-always paired with a PC (Windows or Linux) that renders for it, and printing
-sends it to the pairing screen until one is paired. A desktop can also borrow
+most expensive part of a print, and a phone normally does not do it. A phone
+is paired with a PC (Windows or Linux) that renders for it, and printing
+sends it to the pairing screen until one is paired. The exception is the
+opt-in **Render documents on this phone** switch: with it on, an Android phone
+renders HTML document templates with its own WebView and needs no PC (see
+[Print from your phone](../PRINT_FROM_PHONE.md#render-on-phone)). A desktop can also borrow
 a faster PC, but only to be quicker, because it can render for itself. The
 direction is fixed: **a phone asks a PC, never the other way round**, so each
 device only shows its own half of the feature. A PC offers itself; a phone

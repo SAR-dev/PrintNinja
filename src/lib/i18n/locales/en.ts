@@ -265,7 +265,7 @@ const en = {
     viewer_details: "Details",
     viewer_section_aria: "Choose what to view",
     viewer_notice:
-      "On a phone you can create templates, change sample data and simple values. Use a computer for everything else; changes sync automatically.",
+      "On a phone you can create templates, change sample data, code and simple values, and publish documents from the ⋯ menu. Use a computer for page setup and layout; changes sync automatically.",
     viewer_details_size: "Size",
     viewer_details_sync: "Sync",
     viewer_details_last_saved: "Last saved",
@@ -1422,6 +1422,8 @@ const en = {
     share_register: "Register",
     share_rules:
       "Handle: 1–32 chars, alphanumeric + _ -. Password ≥ 8 chars. Throttled 5/min per handle/IP.",
+    docs_title: "Documentation site",
+    docs_open: "Open",
     share_signed_in: "Signed in as",
     share_sign_out: "Sign out",
     share_manage_account: "Profile and sign out",

@@ -270,7 +270,7 @@ const ja: Translation = {
     viewer_details: "詳細",
     viewer_section_aria: "表示するものを選択",
     viewer_notice:
-      "スマホではテンプレートの作成、サンプルデータと簡単な値の変更ができます。それ以外はPCで編集してください。変更は自動で同期されます。",
+      "スマホではテンプレートの作成、サンプルデータ・コード・簡単な値の変更、ドキュメントの⋯メニューからの公開ができます。ページ設定とレイアウトはPCで編集してください。変更は自動で同期されます。",
     viewer_details_size: "サイズ",
     viewer_details_sync: "同期",
     viewer_details_last_saved: "最終保存",
@@ -1452,6 +1452,8 @@ const ja: Translation = {
     share_register: "登録",
     share_rules:
       "ハンドル: 1〜32文字の英数字と _ -。パスワード: 8文字以上。ハンドル/IPごとに毎分5回まで。",
+    docs_title: "ドキュメントサイト",
+    docs_open: "開く",
     share_signed_in: "サインイン中:",
     share_sign_out: "サインアウト",
     share_manage_account: "プロフィールとサインアウト",

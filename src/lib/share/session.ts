@@ -48,6 +48,20 @@ export function normalizeServiceUrl(input: string): string | null {
 }
 
 /**
+ * The documentation site that the share service hosts at `<server>/docs`,
+ * built from the configured service address. Any trailing slashes and
+ * surrounding whitespace on the address are dropped first, so the result
+ * never contains `//docs`. Returns null when no address is set, which is
+ * how Settings knows to hide the row.
+ */
+export function docsSiteUrl(
+  serviceUrl: string | null | undefined,
+): string | null {
+  const base = serviceUrl?.trim().replace(/\/+$/, "");
+  return base ? `${base}/docs` : null;
+}
+
+/**
  * Build-time default share-service address (`VITE_DEFAULT_SHARE_URL`),
  * normalized, or null when unset or invalid. Baked into the bundle at
  * build time — it is only a pre-fill, never a saved setting: callers use
