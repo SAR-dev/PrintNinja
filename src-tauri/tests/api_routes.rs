@@ -1546,6 +1546,90 @@ async fn share_service_origin_is_the_only_cors_exception() {
     }
 }
 
+/// The demo page is opened from the origin the app resolves at click time:
+/// the saved service URL, or a build-time default that was never saved.
+/// Both must be readable by the page while the server keeps running — the
+/// router reads the settings per request, so nothing needs a restart —
+/// and an unset or junk value must never widen the allow-list.
+#[tokio::test]
+async fn demo_origin_settings_are_honoured_without_a_restart() {
+    let db = setup();
+    let cache =
+        std::env::temp_dir().join(format!("printninja_cors_cache_{}", uuid::Uuid::new_v4()));
+    // No origin at start, like a server launched before any address was saved.
+    let inner = printninja_lib::api::routes::router_with_state(
+        printninja_lib::api::routes::ApiState::without_window(
+            db.clone(),
+            std::sync::Arc::new(printninja_lib::queue::PrintQueue::new()),
+            cache,
+        ),
+        false,
+        None,
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("ephemeral port");
+    let port = listener.local_addr().expect("local addr").port();
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            inner.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .expect("server");
+    });
+
+    let client = reqwest::Client::new();
+    let allow_origin = |origin: &'static str| {
+        let client = client.clone();
+        async move {
+            client
+                .get(format!("http://127.0.0.1:{port}/v1/health"))
+                .header("Origin", origin)
+                .send()
+                .await
+                .expect("loopback is reachable")
+                .headers()
+                .get("access-control-allow-origin")
+                .and_then(|v| v.to_str().ok().map(str::to_string))
+        }
+    };
+    let set = |key: &str, value: &str| {
+        let guard = db.lock().unwrap();
+        guard
+            .connection()
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                rusqlite::params![key, value],
+            )
+            .unwrap();
+    };
+
+    // Nothing saved yet: no origin may read responses.
+    assert_eq!(allow_origin("https://demo.example").await, None);
+
+    // The app opened the demo page from this address (trailing slash and
+    // path as pasted): it is allowed on the very next request.
+    set("api_demo_origin", "https://demo.example/some/path/");
+    assert_eq!(
+        allow_origin("https://demo.example").await.as_deref(),
+        Some("https://demo.example"),
+    );
+
+    // A saved share service address counts too, also without a restart.
+    set("share_service_url", "http://localhost:3000");
+    assert_eq!(
+        allow_origin("http://localhost:3000").await.as_deref(),
+        Some("http://localhost:3000"),
+    );
+
+    // Junk never widens it, and other origins stay blocked.
+    set("api_demo_origin", "not a url");
+    assert_eq!(allow_origin("https://demo.example").await, None);
+    assert_eq!(allow_origin("https://evil.example").await, None);
+}
+
 // ───────────────────────────────────────────────────────────────
 // shared rendering (provider)
 // ───────────────────────────────────────────────────────────────

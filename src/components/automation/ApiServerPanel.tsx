@@ -20,7 +20,7 @@ import { openExternalUrl } from "@/lib/appUpdate";
 import { describeError } from "@/lib/errors";
 import { isWebMode, readSetting, writeSetting } from "@/lib/settings";
 import { getServiceUrl } from "@/lib/share/client";
-import { defaultServiceUrl } from "@/lib/share/session";
+import { defaultServiceUrl, normalizeServiceUrl } from "@/lib/share/session";
 
 /**
  * The one place that owns the local API server: status, port, LAN
@@ -123,6 +123,12 @@ export function ApiServerPanel({
       notifyError(t("automation.demo_no_service"));
       return;
     }
+    // The API only answers browsers from the demo page's own origin. A
+    // build-time default address is never saved as the service URL, so
+    // the server would not know it: record the origin we are about to
+    // open. The server reads this on every request, no restart needed.
+    const origin = normalizeServiceUrl(url);
+    if (origin) await writeSetting("api_demo_origin", origin);
     await openExternalUrl(`${url}/demo/print.html`);
   };
 

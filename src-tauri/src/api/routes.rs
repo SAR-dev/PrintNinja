@@ -58,14 +58,20 @@ impl ApiState {
 /// Registering the same path twice makes axum shadow the first method,
 /// silently dropping GET or DELETE.
 ///
-/// `browser_origin` is the single origin allowed to read responses from a
-/// browser: the share service's demo page fetches this API cross-origin
-/// from there. Every other origin stays CORS-free — the app's own UI
-/// reaches this server through the Rust `api_request` proxy (loopback
-/// allow-list) and paired phones call from native code, so no other
-/// legitimate caller needs CORS, and a wildcard would let any web page on
-/// the LAN probe the API (ARCHITECTURE §9). `lan_access` still decides the
-/// bind address in the launcher; it does not change CORS here.
+/// The origins allowed to read responses from a browser are the share
+/// service's demo page and nothing else: `browser_origin` (the service URL
+/// the launcher read at start), the *current* `share_service_url` setting
+/// and the `api_demo_origin` setting (the address the app's "Open demo
+/// page" button last opened, which also covers a build-time default
+/// address that was never saved as `share_service_url`). The two settings
+/// are read on every request, so a changed address works without
+/// restarting the server. Every other origin stays CORS-free — the app's
+/// own UI reaches this server through the Rust `api_request` proxy
+/// (loopback allow-list) and paired phones call from native code, so no
+/// other legitimate caller needs CORS, and a wildcard would let any web
+/// page on the LAN probe the API (ARCHITECTURE §9). `lan_access` still
+/// decides the bind address in the launcher; it does not change CORS
+/// here.
 /// The shared response for a replayed idempotency key: report the
 /// winner's job instead of printing a second copy.
 fn duplicate_job_response(id: i64) -> (StatusCode, Json<serde_json::Value>) {
@@ -85,18 +91,26 @@ pub fn router_with_state(
     browser_origin: Option<String>,
 ) -> Router {
     let _ = lan_access;
-    let mut cors = tower_http::cors::CorsLayer::new()
+    let fixed_origin = browser_origin.as_deref().and_then(normalize_browser_origin);
+    let origin_db = state.db.clone();
+    // The predicate filters on the request's Origin (unlike `exact`, which
+    // answers every origin with the fixed value), so an origin that is not
+    // on the list gets no `Access-Control-Allow-Origin` and the browser
+    // blocks it. `allow_private_network` answers Chrome's public-to-loopback
+    // preflight for the demo page — without it the browser refuses the
+    // connection before CORS.
+    let cors = tower_http::cors::CorsLayer::new()
         .allow_methods(tower_http::cors::Any)
-        .allow_headers(tower_http::cors::Any);
-    if let Some(origin) = browser_origin.as_deref().and_then(normalize_browser_origin) {
-        // `list` filters on the request's Origin (unlike `exact`, which
-        // answers every origin with the fixed value); `allow_private_network`
-        // answers Chrome's public-to-loopback preflight for the demo page —
-        // without it the browser refuses the connection before CORS.
-        cors = cors
-            .allow_origin(tower_http::cors::AllowOrigin::list([origin]))
-            .allow_private_network(true);
-    }
+        .allow_headers(tower_http::cors::Any)
+        .allow_origin(tower_http::cors::AllowOrigin::predicate(
+            move |origin, _parts| {
+                fixed_origin.as_ref() == Some(origin)
+                    || saved_browser_origins(&origin_db)
+                        .iter()
+                        .any(|saved| saved == origin)
+            },
+        ))
+        .allow_private_network(true);
 
     // The peer endpoints live on their own sub-router: they need the
     // pairing-secret gate, and the render body can be megabytes, so the
@@ -168,6 +182,29 @@ pub fn router_with_state(
         .layer(cors)
         .merge(peer)
         .merge(pair)
+}
+
+/// Settings that name an origin allowed to call this API from a browser:
+/// the saved share service address and the demo page address the app
+/// last opened. Unset, empty or unparseable values are skipped, so a bad
+/// setting never widens the allow-list.
+fn saved_browser_origins(db: &crate::db::DbState) -> Vec<axum::http::HeaderValue> {
+    let Ok(guard) = db.lock() else {
+        return Vec::new();
+    };
+    let conn = guard.connection();
+    ["share_service_url", "api_demo_origin"]
+        .into_iter()
+        .filter_map(|key| {
+            conn.query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                rusqlite::params![key],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()
+        })
+        .filter_map(|raw| normalize_browser_origin(&raw))
+        .collect()
 }
 
 /// The `Origin` a browser on the share service sends: the configured
