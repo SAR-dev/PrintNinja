@@ -332,7 +332,9 @@ impl PdfRenderer {
         w_px: usize,
         h_px: usize,
     ) -> Result<(crate::render::raster::RasterImage, u32)> {
-        let (mut rasters, sheets) = self.html_to_rasters(html, w_px, h_px).await?;
+        let (mut rasters, sheets) = self
+            .html_to_rasters(html, w_px, h_px, &crate::render::raster::Binarization::default())
+            .await?;
         if rasters.len() != 1 {
             anyhow::bail!(
                 "expected one raster, got {} for {sheets} sheets",
