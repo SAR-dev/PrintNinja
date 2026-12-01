@@ -68,6 +68,16 @@ impl JobRenderer for StubRenderer {
         *self.seen.lock().unwrap() = Some((w_px, h_px));
         Ok((self.raster.clone(), self.sheets))
     }
+
+    async fn rasterize_sheets(
+        &self,
+        _html: &str,
+        w_px: usize,
+        h_px: usize,
+    ) -> anyhow::Result<(Vec<RasterImage>, u32)> {
+        *self.seen.lock().unwrap() = Some((w_px, h_px));
+        Ok((vec![self.raster.clone(); self.sheets as usize], self.sheets))
+    }
 }
 
 /// A renderer that serves only the PDF path.
@@ -102,10 +112,9 @@ fn print_request(printer: &str) -> PrintRequest {
         orientation: Some("portrait".to_string()),
         copies: Some(1),
         records: None,
-        // Zero margins: the 40 × 30 design then fills the 40 × 30 paper
-        // exactly, so the layout writes one sheet. Command-language
-        // printers refuse multi-sheet jobs (the 5 mm default margins
-        // would page this design onto two).
+        // Zero margins: the 40 × 30 design fills the 40 × 30 paper
+        // exactly, so the layout writes one sheet. The default 5 mm
+        // margins would page this design onto two.
         margin_top: Some(0.0),
         margin_right: Some(0.0),
         margin_bottom: Some(0.0),
@@ -352,23 +361,23 @@ async fn the_raster_is_sized_in_the_printers_own_dots() {
     assert_eq!(seen, Some((320, 240)));
 }
 
-// ── Overflow guard (TODO item 1) ────────────────────────────────────────────
+// ── Pagination ───────────────────────────────────────────────────────────────
 //
 // The static pre-flight count only sees the sheets the layout wrote; the
 // browser's pagination clones more when a design overflows its page. The
-// renderer now reports the final count, and a command-language job that
-// paginated past one sheet is refused instead of truncated.
+// renderer reports the final count and returns one bitmap per sheet, so an
+// overflow prints all of its sheets instead of losing the extras.
 
 #[tokio::test]
-async fn command_jobs_are_refused_when_the_browser_paginates() {
+async fn command_jobs_print_every_sheet_when_the_browser_paginates() {
     let db = test_db();
     let (port, capture) = loopback("zpl").await;
     seed_printer(&db, "Thermal", "zpl", port);
     let queue = PrintQueue::new();
     let cache = cache_dir();
     // The layout wrote one sheet (zero margins), but the browser paginated
-    // the overflow into a second: only that post-render count can fire the
-    // refusal here.
+    // the overflow into a second: only that post-render count can produce
+    // the second label here.
     let seen = Arc::new(Mutex::new(None));
     let renderer = StubRenderer {
         raster: test_raster(),
@@ -378,18 +387,14 @@ async fn command_jobs_are_refused_when_the_browser_paginates() {
     let res = run_print_with(&cache, &db, &queue, print_request("Thermal"), &renderer)
         .await
         .expect("pipeline");
-    assert!(!res.success, "the overflow must be refused, not truncated");
-    assert!(
-        res.error.as_deref().unwrap_or("").contains("2 sheets"),
-        "the refusal must name the browser's sheet count: {:?}",
-        res.error
-    );
+    assert!(res.success, "the overflow must print, not truncate: {:?}", res.error);
     assert!(seen.lock().unwrap().is_some(), "the render must have run");
     let bytes = capture.await.expect("capture task");
-    assert!(
-        bytes.is_empty(),
-        "no print bytes may reach the head: {bytes:?}"
-    );
+    let frames = bytes
+        .windows(3)
+        .filter(|w| w[0] == b'^' && w[1] == b'X' && w[2] == b'A')
+        .count();
+    assert_eq!(frames, 2, "one ZPL frame per sheet: {bytes:?}");
 }
 
 #[tokio::test]

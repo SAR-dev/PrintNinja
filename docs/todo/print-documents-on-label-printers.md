@@ -33,7 +33,7 @@ Status: in progress. Tick a box only after its change is committed.
   read all sheets.
 - [x] 1.5 Add the 200-sheet cap, verify transport pacing, and narrow the
   multi-sheet refusal to captures that are genuinely impossible.
-- [ ] 1.6 Update/add tests: trait defaults, slicing, per-language frame
+- [x] 1.6 Update/add tests: trait defaults, slicing, per-language frame
   counts, overflow, cap, and unchanged single-sheet bytes.
 - [ ] 1.7 Update LIMITATIONS, TROUBLESHOOTING, README, CHANGELOG and the
   TEST_CHECKLIST for the new behavior.
