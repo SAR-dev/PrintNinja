@@ -1392,6 +1392,7 @@ impl JobRenderer for SheetRenderer {
         _final_html: &str,
         w_px: usize,
         h_px: usize,
+        _binarization: &printninja_lib::render::raster::Binarization,
     ) -> anyhow::Result<(Vec<printninja_lib::render::raster::RasterImage>, u32)> {
         Ok((
             vec![printninja_lib::render::raster::RasterImage::new(w_px, h_px); self.0],

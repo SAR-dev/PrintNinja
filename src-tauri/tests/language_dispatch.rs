@@ -74,6 +74,7 @@ impl JobRenderer for StubRenderer {
         _html: &str,
         w_px: usize,
         h_px: usize,
+        _binarization: &crate::render::raster::Binarization,
     ) -> anyhow::Result<(Vec<RasterImage>, u32)> {
         *self.seen.lock().unwrap() = Some((w_px, h_px));
         Ok((vec![self.raster.clone(); self.sheets as usize], self.sheets))
