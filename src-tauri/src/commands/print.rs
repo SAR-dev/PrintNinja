@@ -2146,6 +2146,9 @@ pub struct StoredPrinter {
     /// ESC/POS raster band height from the row's `default_settings_json`;
     /// the default is the built-in 256 rows.
     pub escpos: crate::transport::escpos::EscPosTuning,
+    /// 1-bit conversion (mode and threshold) from the same settings JSON;
+    /// defaults to a threshold of 128, which keeps old bytes identical.
+    pub binarization: crate::render::raster::Binarization,
     /// Driverless Bluetooth pacing from the row's
     /// `default_settings_json`; defaults are the built-in pace.
     pub bluetooth: crate::transport::BluetoothDelivery,
@@ -2235,6 +2238,9 @@ pub fn lookup_printer(db: &DbState, name: &str) -> Option<StoredPrinter> {
                     r.get::<_, Option<String>>(11)?.as_deref(),
                 ),
                 escpos: crate::transport::escpos::EscPosTuning::from_settings_json(
+                    r.get::<_, Option<String>>(11)?.as_deref(),
+                ),
+                binarization: crate::render::raster::Binarization::from_settings_json(
                     r.get::<_, Option<String>>(11)?.as_deref(),
                 ),
                 bluetooth: crate::transport::BluetoothDelivery::from_settings_json(

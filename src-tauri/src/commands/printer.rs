@@ -288,6 +288,68 @@ pub fn set_printer_tspl_tuning_conn(
     Ok(())
 }
 
+/// Save a printer's 1-bit conversion (`mode` and `threshold`). Stored under
+/// the `binarization` key of `default_settings_json`; other keys are kept.
+/// `None` clears it, restoring the original threshold-of-128 conversion.
+#[tauri::command]
+pub fn set_printer_binarization(
+    db: State<DbState>,
+    id: i64,
+    binarization: Option<crate::render::raster::Binarization>,
+) -> AppResult<()> {
+    let guard = db
+        .lock()
+        .map_err(|_| AppError::Internal("DB lock poisoned".into()))?;
+    set_printer_binarization_conn(guard.connection(), id, binarization.as_ref())
+}
+
+/// Test seam for [`set_printer_binarization`].
+pub fn set_printer_binarization_conn(
+    conn: &rusqlite::Connection,
+    id: i64,
+    binarization: Option<&crate::render::raster::Binarization>,
+) -> AppResult<()> {
+    let current: Option<String> = conn
+        .query_row(
+            "SELECT default_settings_json FROM printers WHERE id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .map_err(|e| match e {
+            rusqlite::Error::QueryReturnedNoRows => {
+                AppError::NotFound(format!("Printer {} not found", id))
+            }
+            other => other.into(),
+        })?;
+    let mut root = current
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| serde_json::json!({}));
+    let obj = root.as_object_mut().expect("object");
+    match binarization {
+        Some(b) => {
+            obj.insert(
+                "binarization".to_string(),
+                serde_json::to_value(b).map_err(|e| AppError::Internal(e.to_string()))?,
+            );
+        }
+        None => {
+            obj.remove("binarization");
+        }
+    }
+    let stored = if obj.is_empty() {
+        None
+    } else {
+        Some(root.to_string())
+    };
+    conn.execute(
+        "UPDATE printers SET default_settings_json = ?1, updated_at = datetime('now') WHERE id = ?2",
+        rusqlite::params![stored, id],
+    )?;
+    Ok(())
+}
+
 /// Save a printer's ESC/POS tuning (raster band height). `None` clears it,
 /// so the built-in 256-row bands apply again. Stored under the `escpos` key
 /// of the row's `default_settings_json`; other keys there are kept.

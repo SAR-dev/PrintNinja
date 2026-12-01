@@ -1737,6 +1737,7 @@ expected_prefix = "\u0002"
             label_profile: None,
             tspl: crate::transport::label_langs::tspl::TsplTuning::from_settings_json(None),
             escpos: crate::transport::escpos::EscPosTuning::from_settings_json(None),
+            binarization: crate::render::raster::Binarization::default(),
             bluetooth: crate::transport::BluetoothDelivery::from_settings_json(None),
             username: None,
             password: None,

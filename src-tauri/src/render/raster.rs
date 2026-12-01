@@ -6,6 +6,50 @@ pub struct RasterImage {
     pub dots: Vec<u8>, // 1 bit per pixel, packed into bytes (8 pixels per byte)
 }
 
+/// How a greyscale screenshot becomes printer dots. The default reproduces
+/// the original fixed-threshold conversion exactly, so stored printers and
+/// existing output are unchanged until someone picks a different setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Binarization {
+    pub mode: BinarizationMode,
+    pub threshold: u8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BinarizationMode {
+    Threshold,
+    Dither,
+}
+
+impl Default for Binarization {
+    fn default() -> Self {
+        Self {
+            mode: BinarizationMode::Threshold,
+            threshold: 128,
+        }
+    }
+}
+
+impl Binarization {
+    /// Read `{"binarization":{"mode":"…","threshold":N}}` from a printer's
+    /// `default_settings_json`. Unknown or malformed values fall back to the
+    /// original conversion instead of failing a print.
+    pub fn from_settings_json(raw: Option<&str>) -> Self {
+        let Some(raw) = raw else {
+            return Self::default();
+        };
+        let Ok(root) = serde_json::from_str::<serde_json::Value>(raw) else {
+            return Self::default();
+        };
+        let Some(value) = root.get("binarization") else {
+            return Self::default();
+        };
+        serde_json::from_value::<Self>(value.clone()).unwrap_or_default()
+    }
+}
+
 impl RasterImage {
     pub fn new(width: usize, height: usize) -> Self {
         let bytes_per_row = width.div_ceil(8);
@@ -190,6 +234,25 @@ pub fn raster_width_dots(
 mod tests {
     use super::*;
     use crate::transport::PrinterLanguage;
+
+    #[test]
+    fn binarization_defaults_to_the_original_threshold() {
+        assert_eq!(Binarization::from_settings_json(None), Binarization::default());
+        assert_eq!(Binarization::from_settings_json(Some("{}")), Binarization::default());
+        assert_eq!(
+            Binarization::from_settings_json(Some(r#"{"binarization":{"bad":1}}"#)),
+            Binarization::default()
+        );
+    }
+
+    #[test]
+    fn binarization_is_read_from_printer_settings() {
+        let b = Binarization::from_settings_json(Some(
+            r#"{"tspl":{"density":5},"binarization":{"mode":"dither","threshold":90}}"#,
+        ));
+        assert_eq!(b.mode, BinarizationMode::Dither);
+        assert_eq!(b.threshold, 90);
+    }
 
     /// Receipt heads are narrower than millimetres x dpi: 58 mm -> 384
     /// dots, 80 mm -> 576. Labels and other dpi keep the geometric width.

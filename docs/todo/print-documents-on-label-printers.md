@@ -40,7 +40,7 @@ Status: in progress. Tick a box only after its change is committed.
 
 ## 2. WP2 — configurable 1-bit conversion
 
-- [ ] 2.1 Add `{ mode: threshold | dither, threshold: u8 }` with defaults that
+- [x] 2.1 Add `{ mode: threshold | dither, threshold: u8 }` with defaults that
   preserve current bytes; store it on the printer record with a migration and
   matching TS types.
 - [ ] 2.2 Use `RasterImage::floyd_steinberg` for dither mode and pass the
