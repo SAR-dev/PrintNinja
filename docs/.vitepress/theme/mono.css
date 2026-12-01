@@ -556,6 +556,14 @@ html {
   filter: grayscale(1);
 }
 
+/* Phone captures are tall (Pixel 7 portrait); cap them so they do not run
+   down the page. Tagged by the markdown renderer in config.mts. */
+.vp-doc img.phone-shot {
+  max-width: 300px;
+  width: 100%;
+  height: auto;
+}
+
 .mermaid {
   filter: grayscale(1);
 }

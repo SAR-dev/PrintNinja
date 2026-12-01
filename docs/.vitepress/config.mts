@@ -155,6 +155,20 @@ export default withMermaid(
       theme: monoTheme,
       config: (md) => {
         if (STRIP_EMOJI) stripEmojiPlugin(md);
+        // Phone screenshots are tall; tag them so mono.css can cap their
+        // width (the .png paths still read "android-phone" at render time,
+        // before Vite swaps them for hashed asset URLs).
+        const renderImage =
+          md.renderer.rules.image ??
+          ((tokens, idx, options, _env, self) =>
+            self.renderToken(tokens, idx, options));
+        md.renderer.rules.image = (tokens, idx, options, env, self) => {
+          const token = tokens[idx];
+          if (/\/android-phone\//.test(token.attrGet("src") ?? "")) {
+            token.attrJoin("class", "phone-shot");
+          }
+          return renderImage(tokens, idx, options, env, self);
+        };
       },
     },
     themeConfig: {
