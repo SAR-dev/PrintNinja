@@ -31,7 +31,7 @@ Status: in progress. Tick a box only after its change is committed.
   pagination, draw and threshold every sheet, return a response that carries
   all sheets while keeping the old fields working. Wire the Rust wrapper to
   read all sheets.
-- [ ] 1.5 Add the 200-sheet cap, verify transport pacing, and narrow the
+- [x] 1.5 Add the 200-sheet cap, verify transport pacing, and narrow the
   multi-sheet refusal to captures that are genuinely impossible.
 - [ ] 1.6 Update/add tests: trait defaults, slicing, per-language frame
   counts, overflow, cap, and unchanged single-sheet bytes.

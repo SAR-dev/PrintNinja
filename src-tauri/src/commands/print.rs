@@ -683,10 +683,15 @@ pub fn validate_page_range(raw: Option<&str>) -> AppResult<()> {
     Ok(())
 }
 
-/// The refusal message for a command-language job whose rendered page holds
-/// `sheets` sheets: the head prints one bitmap per job, so any sheet past
-/// the first would be dropped (MISSING_FEATURES item 49). PDF printers are
-/// unaffected: each sheet is its own PDF page.
+/// Largest document job a command-language head will be asked to print.
+/// Matches the layout's own cap so a job cannot be built in one place and
+/// rejected in the other.
+pub const MAX_SHEETS_PER_JOB: usize = 200;
+
+/// Refuse only jobs above the sheet cap. Multiple sheets are now printed as
+/// one frame per sheet, so a job is no longer refused just because it holds
+/// more than one record. A renderer that cannot capture every sheet fails
+/// with its own explicit error instead of reaching here.
 pub fn multi_sheet_message(
     language: &crate::transport::PrinterLanguage,
     sheets: u32,
@@ -694,24 +699,19 @@ pub fn multi_sheet_message(
     if matches!(language, crate::transport::PrinterLanguage::Pdf) {
         return None;
     }
-    (sheets > 1).then(|| {
+    (sheets as usize > MAX_SHEETS_PER_JOB).then(|| {
         format!(
-            "This job has {sheets} sheets, but this printer's command language \
-             prints only one page per job, so the rest would be dropped. \
-             Print one record at a time, or use a printer set to PDF."
+            "This job has {sheets} sheets, above the {MAX_SHEETS_PER_JOB}-sheet limit. \
+             Split it into smaller jobs."
         )
     })
 }
 
-/// Command-language printers print one bitmap per job, so refuse a job that
-/// lays out more than one sheet instead of silently printing a truncated
-/// receipt.
-///
-/// This is the pre-flight half of the guard: it counts the sheets the
-/// layout wrote (one per record). A single design that the browser later
-/// paginates onto extra sheets is caught by the post-render check in
+/// Pre-flight half of the sheet cap: count the sheets the layout wrote
+/// (one per record) before rendering. A single design that the browser
+/// paginates into more sheets is caught by the post-render check in
 /// [`render_for_language`](JobRenderer::render_for_language), which gets
-/// the browser's final sheet count from the renderer.
+/// the browser's final count from the renderer.
 pub fn multi_sheet_refusal(
     language: &crate::transport::PrinterLanguage,
     final_html: &str,
@@ -3310,15 +3310,20 @@ mod tests {
     }
 
     #[test]
-    fn command_language_refuses_more_than_one_sheet() {
+    fn two_sheets_are_allowed_and_the_cap_is_enforced() {
         use crate::transport::PrinterLanguage as L;
         let two = r#"<div class="pn-sheet" data-page="0"></div><div class="pn-sheet" data-page="0"></div>"#;
         let one = r#"<div class="pn-sheet" data-page="0"></div>"#;
-        assert!(multi_sheet_refusal(&L::Escpos, two).is_some());
-        assert!(multi_sheet_refusal(&L::Zpl, two).is_some());
+        assert!(multi_sheet_refusal(&L::Escpos, two).is_none());
+        assert!(multi_sheet_refusal(&L::Zpl, two).is_none());
         assert!(multi_sheet_refusal(&L::Escpos, one).is_none());
         // PDF printers get every sheet as a page.
         assert!(multi_sheet_refusal(&L::Pdf, two).is_none());
+        assert!(
+            multi_sheet_message(&L::Tspl, MAX_SHEETS_PER_JOB as u32 + 1)
+                .unwrap()
+                .contains("limit")
+        );
     }
 
     #[test]
