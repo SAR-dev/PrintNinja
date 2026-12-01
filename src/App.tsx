@@ -40,6 +40,9 @@ const DevicesPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import("./pages/Settings").then((m) => ({ default: m.SettingsPage })),
 );
+const PrinterProbePage = lazy(() =>
+  import("./pages/PrinterProbe").then((m) => ({ default: m.PrinterProbePage })),
+);
 const RawConsolePage = lazy(() =>
   import("./pages/RawConsole").then((m) => ({ default: m.RawConsolePage })),
 );
@@ -107,6 +110,12 @@ function RawConsoleRoute() {
   return <RawConsolePage />;
 }
 
+function PrinterProbeRoute() {
+  const on = useDeveloperTools();
+  if (!on) return <Navigate to="/" replace />;
+  return <PrinterProbePage />;
+}
+
 /**
  * Pairing lives on its own route instead of replacing the app: an
  * unpaired phone can browse everything, and printing works for
@@ -164,6 +173,7 @@ function AppRoutes() {
           />
           <Route path="/settings" element={<SettingsRoute />} />
           <Route path="/raw-console" element={<RawConsoleRoute />} />
+          <Route path="/printer-probe" element={<PrinterProbeRoute />} />
           {UiKitPage && (
             <Route
               path="/__ui"

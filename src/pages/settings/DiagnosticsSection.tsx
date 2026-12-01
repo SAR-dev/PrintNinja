@@ -320,9 +320,16 @@ export function DiagnosticsSection({
             />
           </div>
           {devToolsOn && (
-            <Button asChild variant="outline" size="sm">
-              <Link to="/raw-console">{t("raw_console.settings_open")}</Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline" size="sm">
+                <Link to="/raw-console">{t("raw_console.settings_open")}</Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link to="/printer-probe">
+                  {t("printer_probe.settings_open")}
+                </Link>
+              </Button>
+            </div>
           )}
         </CardContent>
       </Card>

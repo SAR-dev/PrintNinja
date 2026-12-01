@@ -34,6 +34,7 @@ For thermal receipt and label printers:
 - Automatic network scan that finds printers and adds them in one tap
 - Works with document printers (PDF) and receipt/label languages: ESC/POS, ZPL, TSPL, CPCL and raster
 - Checks the printer before sending a job, with time limits so a stuck printer never freezes your queue
+- A printer probe (in developer tools) that sends small test jobs in ESC/POS, ZPL, TSPL and CPCL, one at a time, and lets you mark which ones printed, to find what a stubborn printer understands
 
 ## 🤝 Templates and sharing
 

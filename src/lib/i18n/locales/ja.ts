@@ -1791,6 +1791,43 @@ const ja: Translation = {
       "このPCとデバイスがペアリングされます。デバイスページに表示され、そこから削除できます。",
     example_claim: "例: 利用ボディ",
   },
+  printer_probe: {
+    title: "プリンター診断",
+    settings_open: "プリンター診断を開く",
+    hint: "データは届くのに印刷されないときに使います。試すテストを選ぶと、1件ずつ送信し、印刷されたかどうかを答えていくことで、プリンターが実際に理解するコマンド言語と画像コマンドを調べます。",
+    warning:
+      "テストジョブにより、用紙が送られたり、文字化けが印刷されたり、コマンドエラーが表示されることがあります。言語ごとに1つずつ実行してください。",
+    raw_console_link: "Raw console で任意のバイトを送信",
+    printer: "プリンター",
+    pick_printer: "プリンターを選択",
+    no_printers:
+      "保存されたプリンターがありません。先にプリンター画面で追加してください。",
+    mode_note:
+      "プリンター本体のコマンドモードはここでは変更できません。本体側で変更してから、対応するグループを実行してください。",
+    select_group: "すべて選択",
+    select_all: "すべてのテストを選択",
+    clear: "クリア",
+    start: "選択した{{count}}件を実行",
+    progress: "テスト {{index}} / {{total}}",
+    sending: "送信中…",
+    ask: "プリンターを確認してください。{{tag}} のラベルまたはレシートは出ましたか?",
+    answer_printed: "はい、印刷されました",
+    answer_nothing: "いいえ、何も出ません",
+    answer_printer_error: "プリンターにエラーが表示されています",
+    send_failed: "送信できませんでした",
+    power_cycle:
+      "プリンターの電源を切って入れ直し、エラーを解除してから続行してください。",
+    continue: "続行",
+    stop: "ここで終了",
+    results: "結果",
+    worked: "印刷されたテスト: {{tags}}",
+    none_worked: "印刷されたテストはありません。",
+    apply_hint:
+      "印刷された言語をプリンターの「言語」に設定し、本体のコマンドモードも合わせてください。一部の画像コマンドだけ印刷された場合は、どれか開発者に伝えてください。",
+    copy: "結果をコピー",
+    copied: "コピーしました",
+    again: "もう一度実行",
+  },
   raw_console: {
     title: "Raw console",
     hint: "Send hand-written bytes to a printer on its real send path, for debugging drivers and wire formats. Nothing here is saved to job history.",
