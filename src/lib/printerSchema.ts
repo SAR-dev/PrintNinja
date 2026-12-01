@@ -355,6 +355,8 @@ export interface LoosePrinterForm {
   bt_chunk_bytes: string;
   bt_chunk_pause_ms: string;
   escpos_band_rows: string;
+  binarization_mode: string;
+  binarization_threshold: string;
   // The bundled label model the row prints scene jobs with; "" is the
   // language-based default. Stored outside the core row, so it stays out
   // of the zod schema — a second call writes it after the row exists.
