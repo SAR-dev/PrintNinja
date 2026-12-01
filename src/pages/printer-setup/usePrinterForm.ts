@@ -576,14 +576,14 @@ export function usePrinterForm(
           id: saved.id,
           binarization:
             req.binarization_mode === "threshold" &&
-            req.binarization_threshold == null
+            req.binarization_threshold.trim() === ""
               ? null
               : {
                   mode: req.binarization_mode ?? "threshold",
                   threshold:
-                    req.binarization_threshold == null
+                    req.binarization_threshold.trim() === ""
                       ? 128
-                      : req.binarization_threshold,
+                      : Number(req.binarization_threshold),
                 },
         });
       } catch (e) {
