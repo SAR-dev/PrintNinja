@@ -117,7 +117,14 @@
       @keyframes status-pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 
       /* Connection status + Retry sit on the input's baseline, not under it. */
-      .status-wrap { display: inline-flex; align-items: center; gap: 8px; height: 40px; flex: none; }
+      .conn-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+      .status-wrap { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+      /* Connection badge: blue when the app answers, red when it does not.
+         Scoped here so the job result badge keeps its own look. */
+      .conn-head .status.ok { color: #FFFFFF; background: #0062D1; border-color: #0062D1; }
+      .conn-head span.status.bad { color: #FFFFFF; background: #D92D20; border-color: #D92D20; }
+      .conn-head .status-button { color: #B42318; border-color: #F0A8A2; }
+      .conn-head .status-button:hover { background: #FEF3F2; border-color: #D92D20; }
       .status-button {
         display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 12px;
         border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink);
@@ -170,18 +177,19 @@
               <p class="lead">The same form as the app's Print page, straight against the REST API.</p>
             </div>
           </div>
-          <div class="row" style="margin-top:18px">
-            <label>
-              <span class="field-label">API server</span>
-              <input type="text" x-model="base" @input.debounce.600ms="checkConnection()" class="input mono" />
-            </label>
-            <button class="btn btn-primary" @click="loadLists()" :disabled="!apiOk || busy || checking">Load lists</button>
+          <!-- The connection state sits above the address it describes. -->
+          <div class="conn-head" style="margin-top:18px">
+            <label class="field-label" for="api-base" style="margin:0">API server</label>
             <div class="status-wrap">
               <span class="status" :class="checking ? 'status checking' : apiOk === null ? 'status idle' : apiOk ? 'status ok' : 'status bad'"
                     role="status" aria-live="polite"
                     x-text="checking ? 'checking…' : apiOk === null ? 'not checked' : apiOk ? 'reachable' : 'unreachable'"></span>
               <button type="button" class="status-button" x-show="!checking && apiOk === false" @click="checkConnection()">Retry</button>
             </div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <input id="api-base" type="text" x-model="base" @input.debounce.600ms="checkConnection()" class="input mono" style="flex:1 1 220px; width:auto; height:40px" />
+            <button class="btn btn-primary" @click="loadLists()" :disabled="!apiOk || busy || checking">Load lists</button>
           </div>
           <!-- Why the check failed, in words a person can act on. -->
           <p class="status bad conn-hint" x-show="!checking && apiOk === false && connError" x-text="connError"></p>
