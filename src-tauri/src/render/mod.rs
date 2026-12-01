@@ -332,6 +332,25 @@ impl PdfRenderer {
         w_px: usize,
         h_px: usize,
     ) -> Result<(crate::render::raster::RasterImage, u32)> {
+        let (mut rasters, sheets) = self.html_to_rasters(html, w_px, h_px).await?;
+        if rasters.len() != 1 {
+            anyhow::bail!(
+                "expected one raster, got {} for {sheets} sheets",
+                rasters.len()
+            );
+        }
+        Ok((rasters.pop().expect("one raster"), sheets))
+    }
+
+    /// Rasterize every `.pn-sheet` of a document at the head's resolution.
+    /// Returns the bitmaps in sheet order plus the sheet count the renderer
+    /// observed, so a short capture can be refused instead of truncated.
+    pub async fn html_to_rasters(
+        &self,
+        html: &str,
+        w_px: usize,
+        h_px: usize,
+    ) -> Result<(Vec<crate::render::raster::RasterImage>, u32)> {
         tracing::debug!(w_px, h_px, "rasterizing for a command-language printer");
         let html_path = self.write_job_html(html).await?;
 
@@ -347,7 +366,9 @@ impl PdfRenderer {
         // resolution and thresholds on the device (PLAN §4). It runs no
         // evaluate, so the sheet count is the static one.
         #[cfg(target_os = "android")]
-        let result = Self::android_webview_raster(html, w_px, h_px).await;
+        let result = Self::android_webview_raster(html, w_px, h_px)
+            .await
+            .map(|(raster, sheets)| (vec![raster], sheets));
 
         #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
         let result = Err(anyhow!(
@@ -487,7 +508,7 @@ impl PdfRenderer {
         html: &str,
         w_px: usize,
         h_px: usize,
-    ) -> Result<(crate::render::raster::RasterImage, u32)> {
+    ) -> Result<(Vec<crate::render::raster::RasterImage>, u32)> {
         // The static sheet count, for the paths that have no evaluate
         // channel (one-shot Edge below); the persistent CDP branch
         // reports the browser's own count instead.
@@ -513,10 +534,10 @@ impl PdfRenderer {
                     tokio::fs::write(&png_path, &bytes).await?;
                     crate::metrics::count_browser_render(true);
                     tracing::info!(edge_ms, persistent = true, "rendered screenshot with Edge");
-                    let decoded = png_to_raster(&png_path);
+                    let decoded = png_to_rasters(&png_path, sheets);
                     debug_copy(png_path, self.cache_dir.join("last-render.png"), true);
                     return decoded
-                        .map(|raster| (raster, sheets))
+                        .map(|rasters| (rasters, sheets))
                         .map_err(|e| anyhow!("screenshot decode: {e}"));
                 }
                 Err(e) => {
@@ -609,14 +630,15 @@ impl PdfRenderer {
             "rendered screenshot with Edge"
         );
 
-        let raster = png_to_raster(&png_path).map_err(|e| anyhow!("screenshot decode: {e}"))?;
+        let rasters = png_to_rasters(&png_path, fallback_sheets)
+            .map_err(|e| anyhow!("screenshot decode: {e}"))?;
 
         // Keep the newest screenshot next to last-render.pdf for debugging;
         // the per-job file is removed either way.
         debug_copy(png_path, self.cache_dir.join("last-render.png"), true);
         // No evaluate channel on this path: the static count is all the
         // pipeline can know.
-        Ok((raster, fallback_sheets))
+        Ok((rasters, fallback_sheets))
     }
 }
 
@@ -811,7 +833,7 @@ impl PdfRenderer {
         html: &str,
         w_px: usize,
         h_px: usize,
-    ) -> Result<(crate::render::raster::RasterImage, u32)> {
+    ) -> Result<(Vec<crate::render::raster::RasterImage>, u32)> {
         // The static sheet count, for the one-shot Chromium path below;
         // the persistent CDP branch reports the browser's own count.
         let fallback_sheets = crate::render::layout::count_static_sheets(html);
@@ -837,10 +859,10 @@ impl PdfRenderer {
                         persistent = true,
                         "rendered screenshot with Chromium"
                     );
-                    let decoded = png_to_raster(&png_path);
+                    let decoded = png_to_rasters(&png_path, sheets);
                     debug_copy(png_path, self.cache_dir.join("last-render.png"), true);
                     return decoded
-                        .map(|raster| (raster, sheets))
+                        .map(|rasters| (rasters, sheets))
                         .map_err(|e| anyhow!("screenshot decode: {e}"));
                 }
                 Err(e) => {
@@ -882,11 +904,12 @@ impl PdfRenderer {
             ));
         }
         tracing::info!("rendered screenshot with Chromium");
-        let raster = png_to_raster(&png_path).map_err(|e| anyhow!("screenshot decode: {e}"))?;
+        let rasters = png_to_rasters(&png_path, fallback_sheets)
+            .map_err(|e| anyhow!("screenshot decode: {e}"))?;
         debug_copy(png_path, self.cache_dir.join("last-render.png"), true);
         // No evaluate channel on this path: the static count is all the
         // pipeline can know.
-        Ok((raster, fallback_sheets))
+        Ok((rasters, fallback_sheets))
     }
 }
 
@@ -1485,6 +1508,16 @@ pub fn sweep_leftover_edge_profiles(dir: &std::path::Path, min_age: std::time::D
 /// platform.
 #[cfg(any(windows, target_os = "linux", test))]
 fn png_to_raster(path: &std::path::Path) -> Result<crate::render::raster::RasterImage> {
+    png_to_rasters(path, 1)?
+        .pop()
+        .ok_or_else(|| anyhow::anyhow!("PNG decoder returned no raster"))
+}
+
+/// Decode one tall PNG and threshold it into `sheets` bitmaps, one per
+/// `.pn-sheet`. Slicing after decoding keeps single-sheet output identical to
+/// [`png_to_raster`] and avoids decoding the same pixels N times.
+#[cfg(any(windows, target_os = "linux", test))]
+fn png_to_rasters(path: &std::path::Path, sheets: u32) -> Result<Vec<crate::render::raster::RasterImage>> {
     use crate::render::raster::RasterImage;
 
     let file = std::fs::File::open(path)?;
@@ -1521,9 +1554,22 @@ fn png_to_raster(path: &std::path::Path) -> Result<crate::render::raster::Raster
         }
     }
 
-    let mut raster = RasterImage::new(width, height);
-    raster.threshold(&gray, width, height, 128);
-    Ok(raster)
+    let sheets = sheets.max(1) as usize;
+    if height % sheets != 0 {
+        anyhow::bail!(
+            "screenshot height {height} px is not a multiple of {sheets} sheets; refusing to slice a partial sheet"
+        );
+    }
+    let sheet_h = height / sheets;
+    let mut out = Vec::with_capacity(sheets);
+    for k in 0..sheets {
+        let start = k * sheet_h * width;
+        let end = start + sheet_h * width;
+        let mut raster = RasterImage::new(width, sheet_h);
+        raster.threshold(&gray[start..end], width, sheet_h, 128);
+        out.push(raster);
+    }
+    Ok(out)
 }
 
 /// The Kotlin `htmlToPdf` request for one document.
@@ -1836,6 +1882,31 @@ mod tests {
         assert_eq!((raster.width, raster.height), (2, 1));
         assert!(raster.get_bit(0, 0), "black must become a dot");
         assert!(!raster.get_bit(1, 0), "white must stay blank");
+    }
+
+    /// A tall CDP capture is sliced into sheets in top-to-bottom order.
+    #[test]
+    fn a_tall_screenshot_slices_into_one_bitmap_per_sheet() {
+        let dir = std::env::temp_dir();
+        // 2×3: black row, white row, black row.
+        let data = [0, 0, 0, 255, 255, 255, 0, 0, 0];
+        let path = write_png(&dir, png::ColorType::Rgb, 2, 3, &data);
+        let rasters = png_to_rasters(&path, 3).expect("slice");
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(rasters.len(), 3);
+        assert!(rasters.iter().all(|r| (r.width, r.height) == (2, 1)));
+        assert!(rasters[0].get_bit(0, 0));
+        assert!(!rasters[1].get_bit(0, 0));
+        assert!(rasters[2].get_bit(0, 0));
+    }
+
+    #[test]
+    fn a_screenshot_that_cannot_be_sliced_evenly_is_refused() {
+        let dir = std::env::temp_dir();
+        let path = write_png(&dir, png::ColorType::Rgb, 2, 3, &[0; 18]);
+        assert!(png_to_rasters(&path, 2).is_err());
+        let _ = std::fs::remove_file(&path);
     }
 
     /// Every colour type Edge might hand back (post-`EXPAND`) is handled,

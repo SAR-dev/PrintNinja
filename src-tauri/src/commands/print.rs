@@ -332,6 +332,15 @@ impl JobRenderer for PdfRenderer {
     ) -> anyhow::Result<(crate::render::raster::RasterImage, u32)> {
         self.html_to_raster(final_html, w_px, h_px).await
     }
+
+    async fn rasterize_sheets(
+        &self,
+        final_html: &str,
+        w_px: usize,
+        h_px: usize,
+    ) -> anyhow::Result<(Vec<crate::render::raster::RasterImage>, u32)> {
+        self.html_to_rasters(final_html, w_px, h_px).await
+    }
 }
 
 /// Load template HTML/CSS for a job directly from the template row.

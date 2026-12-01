@@ -20,7 +20,7 @@ Status: in progress. Tick a box only after its change is committed.
 - [x] 1.1 Add `rasterize_sheets` to `JobRenderer` with a default that wraps
   `rasterize`; have `render_for_language` call it and concatenate one encoded
   frame per sheet.
-- [ ] 1.2 Decode one PNG into N thresholded sheet bitmaps (`png_to_rasters`)
+- [x] 1.2 Decode one PNG into N thresholded sheet bitmaps (`png_to_rasters`)
   and capture a tall viewport in the persistent-CDP renderer, using the
   browser's post-pagination sheet count.
 - [ ] 1.3 Give one-shot Edge/Chromium multi-sheet capture: size the window to
