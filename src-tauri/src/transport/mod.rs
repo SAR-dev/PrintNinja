@@ -399,6 +399,27 @@ pub(crate) fn stage_plugin_payload(
     Ok(path)
 }
 
+/// Payload size that still gets only the base send deadline. A single label
+/// stays well under it (100 x 150 mm at 300 dpi is about 260 KB as raw dots).
+const SEND_ALLOWANCE_FREE_BYTES: usize = 512 * 1024;
+
+/// Slowest rate a head is assumed to drain its buffer, in bytes per second.
+/// A 100-byte raster row at 2 inches per second and 203 dpi is about
+/// 40 KB/s, so 32 KiB/s is a deliberately slow floor.
+const SEND_ALLOWANCE_BYTES_PER_SEC: usize = 32 * 1024;
+
+/// Extra send deadline for a large payload. A multi-sheet job is one
+/// payload of several frames, and a printer applies TCP/serial back-pressure
+/// once its buffer fills, so the write can legitimately last as long as the
+/// head takes to print the earlier labels. A flat 30 s would then report a
+/// healthy printer as stopped. Payloads up to 512 KiB (every single-sheet
+/// job) get no extra time, so existing behavior is unchanged.
+pub(crate) fn payload_send_allowance(len: usize) -> Duration {
+    Duration::from_secs(
+        (len.saturating_sub(SEND_ALLOWANCE_FREE_BYTES) / SEND_ALLOWANCE_BYTES_PER_SEC) as u64,
+    )
+}
+
 fn parse_send_timeout(raw: Option<&str>, default: Duration) -> Duration {
     match raw.map(str::trim).and_then(|v| v.parse::<u64>().ok()) {
         Some(secs) if secs > 0 => Duration::from_secs(secs),
@@ -411,6 +432,21 @@ mod send_timeout_tests {
     use super::*;
 
     const DEFAULT: Duration = Duration::from_secs(30);
+
+    #[test]
+    fn single_sheet_payloads_get_no_extra_send_time() {
+        assert_eq!(payload_send_allowance(0), Duration::ZERO);
+        assert_eq!(payload_send_allowance(260 * 1024), Duration::ZERO);
+        assert_eq!(payload_send_allowance(512 * 1024), Duration::ZERO);
+    }
+
+    #[test]
+    fn large_multi_sheet_payloads_earn_time_in_proportion() {
+        // 13 ZPL frames of about 240 KB each is about 3 MB.
+        let three_mb = 3 * 1024 * 1024;
+        assert_eq!(payload_send_allowance(three_mb), Duration::from_secs(80));
+        assert!(payload_send_allowance(three_mb + 1024 * 1024) > payload_send_allowance(three_mb));
+    }
 
     #[test]
     fn unset_uses_the_default() {

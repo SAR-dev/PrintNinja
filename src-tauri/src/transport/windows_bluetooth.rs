@@ -27,7 +27,7 @@ use crate::transport::{PrinterInfo, PrinterTransport, RenderedJob};
 use async_trait::async_trait;
 
 #[cfg(windows)]
-use crate::transport::send_timeout;
+use crate::transport::{payload_send_allowance, send_timeout};
 #[cfg(windows)]
 use std::ptr::null_mut;
 #[cfg(windows)]
@@ -176,7 +176,7 @@ impl WindowsBluetoothPrinter {
         // The stored address is the row's identity: the key for the shared
         // status bookkeeping and the name the precheck's messages carry.
         let address = self.address.trim().to_string();
-        let base = send_timeout(DIRECT_SEND_TIMEOUT);
+        let base = send_timeout(DIRECT_SEND_TIMEOUT) + payload_send_allowance(job.data.len());
         // A paced raw console send pays for the pauses it asked for; the
         // deadline gets room for them instead of mistaking patience for a
         // stall. Ordinary jobs take the base budget, as before.
