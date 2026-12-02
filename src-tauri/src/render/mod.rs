@@ -1988,8 +1988,12 @@ mod tests {
     #[test]
     fn a_tall_screenshot_slices_into_one_bitmap_per_sheet() {
         let dir = std::env::temp_dir();
-        // 2×3: black row, white row, black row.
-        let data = [0, 0, 0, 255, 255, 255, 0, 0, 0];
+        // 2×3 RGB: black row, white row, black row (2 pixels × 3 bytes × 3 rows).
+        let data = [
+            0, 0, 0, 0, 0, 0, // black
+            255, 255, 255, 255, 255, 255, // white
+            0, 0, 0, 0, 0, 0, // black
+        ];
         let path = write_png(&dir, png::ColorType::Rgb, 2, 3, &data);
         let rasters = png_to_rasters(&path, 3, &crate::render::raster::Binarization::default())
             .expect("slice");
