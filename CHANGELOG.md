@@ -7,6 +7,13 @@ and this project adheres to [Calendar Versioning](YYYY.MMDD.patch) — see the c
 
 ## [Unreleased]
 
+### Fixed
+
+- **Dither now applies to peer-rendered jobs.** The request to a paired PC carries the printer's binarization (`mode`, `threshold`), and `POST /v1/render` accepts it as an optional field, so a printer set to dither no longer gets threshold output when another device renders. A provider on an older build ignores the field and keeps the threshold default.
+- **Tall multi-sheet jobs are refused up front, with the real limit.** The 16,000 px capture limit is one shared constant, checked before a browser or the PC is involved, and the message names how many sheets of this label size fit.
+- **Large multi-sheet payloads no longer trip the send deadline.** Raw TCP and direct Bluetooth sends add time for payloads over 512 KiB (one second per 32 KiB), because a printer that is busy printing earlier labels pushes back on the write. Single-sheet jobs keep the existing deadline.
+- **Integration test crate compiles again.** `tests/language_dispatch.rs` referenced `crate::render` instead of `printninja_lib::render`.
+
 ### Added
 
 - **Document templates print every sheet on thermal printers.** A document job no longer stops at one label: the renderer returns one bitmap per `.pn-sheet`, including sheets the browser added by pagination, and the encoder appends one self-contained frame per sheet. Persistent CDP captures a tall viewport and slices it, one-shot Edge/Chromium counts the final DOM before sizing its window, and the Android plugin draws and thresholds every sheet. ESC/POS cuts after each sheet; TSPL, ZPL, CPCL and raster keep their existing framing. Jobs above 200 sheets are refused before anything reaches the head, and single-sheet output is byte-identical to before. No change here has been checked on real printer hardware.

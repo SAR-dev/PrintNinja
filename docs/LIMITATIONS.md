@@ -17,7 +17,9 @@ These are not bugs. They are things we looked at and decided not to build — or
 
 **🐧 On Linux, USB printers go through CUPS.** Create a CUPS queue — a **raw** queue for thermal and label printers, for example `lpadmin -p MyPrinter -m raw -v usb://...` — and add it in PrintNinja as a **System** printer. Bluetooth dials the paired device directly instead.
 
-**📄 Document jobs on thermal printers stop at 200 sheets.** The cap matches the layout's own limit, so one job cannot grow without bound. Very tall jobs can also hit the browser's screenshot-surface or the Android bitmap limit; those fail with a message asking for fewer sheets rather than printing only part of the job. The bytes have only been checked against simulated printers, not a real head.
+**📄 Document jobs on thermal printers stop at 200 sheets, and usually sooner.** The 200-sheet cap matches the layout's own limit, but every capture path (browser and Android) also stops at 16,000 px of total height. A 100 × 150 mm label at 203 dpi is about 1,200 px tall, so about 13 sheets fit in one job; a 40 × 30 mm label fits about 66. PrintNinja checks this before rendering and says how many sheets fit; split the job rather than waiting for 200. Nothing is printed partially. The bytes have only been checked against simulated printers, not a real head.
+
+**🎚️ Dither on a peer-rendered job needs an updated provider.** A printer set to dither sends that setting to the PC that renders for it. A PC on an older build ignores it and returns threshold output. Update both devices.
 
 **📡 Some printers cannot be asked "are you ready to print?"** Before a raw job is sent, ESC/POS, ZPL and TSPL printers are asked. CPCL and raster have no status query with a documented answer, so those printers are treated as always ready.
 

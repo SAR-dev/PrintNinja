@@ -30,7 +30,7 @@ Pair it in your device's Bluetooth settings, then add it in PrintNinja as **Blue
 
 **🧾 A document template job on a thermal printer fails with a sheet-count message.**
 - **"above the 200-sheet limit":** the job would print more than 200 labels or receipt segments. Split the data into smaller jobs (each sheet is one record plus any overflow pages).
-- **"screenshot surface" or "raster surface":** the sheets are too tall for one render surface on this device. Shorten the design or print fewer records at a time. Nothing is sent to the head in either case.
+- **"screenshot surface" or "raster surface":** the sheets are too tall for one render surface (16,000 px in total). The message says how many sheets of this label size fit per job (about 13 at 100 × 150 mm and 203 dpi). Print that many records at a time, or shorten the design. Nothing is sent to the head in either case.
 
 **🧩 I want to use my printer's own driver instead.**
 In **Printers**, edit the printer and turn on **Print through the OS driver**. The printer must already be installed on your computer under the same name. PrintNinja then does exactly that and never switches between methods on its own.

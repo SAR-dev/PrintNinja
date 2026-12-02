@@ -9,7 +9,10 @@ Decisions made with the user:
 
 - All capture platforms are in scope, Android included.
 - ESC/POS cuts after every sheet.
-- `MAX_SHEETS_PER_JOB = 200`, matching the layout cap.
+- `MAX_SHEETS_PER_JOB = 200`, matching the layout cap. In practice the 16,000 px
+  capture surface is reached first on tall labels (about 13 sheets at
+  100 × 150 mm, 203 dpi), so jobs above that are refused up front with the
+  per-job figure.
 - Single-sheet output must remain byte-identical.
 - WP2 and WP3 follow WP1; the core planner refactor stays deferred.
 
@@ -33,19 +36,30 @@ Status: in progress. Tick a box only after its change is committed.
   read all sheets.
 - [x] 1.5 Add the 200-sheet cap, verify transport pacing, and narrow the
   multi-sheet refusal to captures that are genuinely impossible.
+  Pacing finding: Bluetooth chunking and pauses work per byte, not per frame,
+  so a multi-frame payload is paced like any other and needs no change. The
+  fixed 30 s raw-send deadline did not scale with payload, so raw TCP and
+  direct Bluetooth now add one second per 32 KiB above 512 KiB
+  (`payload_send_allowance`). Not verified on a real printer.
 - [x] 1.6 Update/add tests: trait defaults, slicing, per-language frame
-  counts, overflow, cap, and unchanged single-sheet bytes.
+  counts, overflow, cap, and unchanged single-sheet bytes (a byte-for-byte
+  comparison against one encoder frame, plus a `rasterize_sheets` default
+  test).
 - [x] 1.7 Update LIMITATIONS, TROUBLESHOOTING, README, CHANGELOG and the
   TEST_CHECKLIST for the new behavior.
 
 ## 2. WP2 — configurable 1-bit conversion
 
 - [x] 2.1 Add `{ mode: threshold | dither, threshold: u8 }` with defaults that
-  preserve current bytes; store it on the printer record with a migration and
-  matching TS types.
+  preserve current bytes; store it on the printer record and add matching TS
+  types. It lives under the `binarization` key of `default_settings_json`
+  (`set_printer_binarization`), so no schema migration is needed; this
+  replaces the earlier "with a migration" wording.
 - [x] 2.2 Use `RasterImage::floyd_steinberg` for dither mode and pass the
-  setting through every raster path, including Android (the preview still
-  uses its own path and is left for a follow-up).
+  setting through every raster path, including Android and the peer-render
+  endpoint (the request carries it as an optional field; an older provider
+  ignores it). The preview still uses its own path and is left for a
+  follow-up.
 - [x] 2.3 Add binarization controls to the printer edit form with English and
   Japanese strings.
 
