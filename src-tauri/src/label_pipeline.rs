@@ -1139,10 +1139,13 @@ mod tests {
     #[test]
     fn a_captured_sheet_unpacks_msb_first() {
         let mut image = crate::render::raster::RasterImage::new(10, 2);
-        image.dots[0] = 0b1000_0001; // row 0: x = 0 and x = 7
-        image.dots[1] = 0b0100_0000; // row 0: x = 9
-        image.dots[2] = 0b0000_0000; // row 1 blank
-        image.dots[3] = 0b1111_1111; // row 1 padding bits past x = 9
+        // Row 0: x = 0, 7 in the first byte and x = 9 in the second.
+        // Row 1 is blank inside its 10-pixel width; only the padding bits
+        // for x = 10..15 are set in the second byte.
+        image.dots[0] = 0b1000_0001;
+        image.dots[1] = 0b0100_0000;
+        image.dots[2] = 0b0000_0000;
+        image.dots[3] = 0b0011_1111;
         let bitmap = bitmap_from_capture(&image);
         assert_eq!((bitmap.width(), bitmap.height()), (10, 2));
         let ink: Vec<(u32, u32)> = (0..2)
