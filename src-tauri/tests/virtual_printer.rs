@@ -1371,6 +1371,146 @@ async fn every_command_language_prints_its_own_framing() {
     assert!(text.starts_with("! 0 ") && text.contains("PRINT"), "{text}");
 }
 
+/// A renderer that captured `sheets` bitmaps, as a browser would after
+/// pagination. Used to prove that the bytes on the wire carry every sheet.
+struct SheetRenderer(usize);
+
+#[async_trait::async_trait]
+impl JobRenderer for SheetRenderer {
+    async fn render(
+        &self,
+        _final_html: &str,
+        _w_mm: f64,
+        _h_mm: f64,
+        _orientation: &str,
+    ) -> anyhow::Result<Vec<u8>> {
+        anyhow::bail!("a command-language job must not use the PDF renderer")
+    }
+
+    async fn rasterize_sheets(
+        &self,
+        _final_html: &str,
+        w_px: usize,
+        h_px: usize,
+        _binarization: &printninja_lib::render::raster::Binarization,
+    ) -> anyhow::Result<(Vec<printninja_lib::render::raster::RasterImage>, u32)> {
+        Ok((
+            vec![printninja_lib::render::raster::RasterImage::new(w_px, h_px); self.0],
+            self.0 as u32,
+        ))
+    }
+}
+
+/// Run a document job with `sheets` captured sheets and wait until the
+/// expected number of frames has reached the fixture.
+async fn print_sheet_job(
+    language: &str,
+    sheets: usize,
+    needle: &[u8],
+    expected: usize,
+) -> Option<Vec<u8>> {
+    let printer = VirtualPrinter::start("ok")?;
+    let db = test_db();
+    seed_printer(
+        &db,
+        "Lang",
+        "raw_tcp",
+        &format!("127.0.0.1:{}", printer.raw_port()),
+        language,
+    );
+    let queue = PrintQueue::new();
+    let _ = run_print_with(
+        &cache_dir(),
+        &db,
+        &queue,
+        print_request("Lang"),
+        &SheetRenderer(sheets),
+    )
+    .await
+    .expect("the pipeline answers");
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let bytes = printer.received();
+        let count = bytes.windows(needle.len()).filter(|w| *w == needle).count();
+        if count >= expected || Instant::now() >= deadline {
+            return Some(bytes);
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_two_sheet_document_sends_two_frames_in_every_language() {
+    // (language, frame marker, expected count)
+    let cases: &[(&str, &[u8], usize)] = &[
+        ("tspl", b"PRINT 1", 2),
+        ("zpl", b"^XA", 2),
+        ("cpcl", b"PRINT", 2),
+        ("escpos", b"\x1B\x40", 2),
+    ];
+    for (language, needle, expected) in cases {
+        let Some(bytes) = print_sheet_job(language, 2, needle, *expected).await else {
+            return;
+        };
+        let count = bytes
+            .windows(needle.len())
+            .filter(|w| *w == *needle)
+            .count();
+        assert_eq!(
+            count, *expected,
+            "{language}: one frame per sheet: {bytes:?}"
+        );
+    }
+
+    // ESC/POS also cuts after every sheet, as chosen for label stock.
+    let Some(bytes) = print_sheet_job("escpos", 2, &[0x1D, 0x56, 0x00], 2).await else {
+        return;
+    };
+    assert_eq!(
+        bytes
+            .windows(3)
+            .filter(|w| w[0] == 0x1D && w[1] == 0x56 && w[2] == 0x00)
+            .count(),
+        2,
+        "a cut after each sheet: {bytes:?}"
+    );
+}
+
+#[tokio::test]
+async fn jobs_over_the_sheet_cap_send_nothing() {
+    let Some(printer) = VirtualPrinter::start("ok") else {
+        return;
+    };
+    let db = test_db();
+    seed_printer(
+        &db,
+        "Lang",
+        "raw_tcp",
+        &format!("127.0.0.1:{}", printer.raw_port()),
+        "zpl",
+    );
+    let queue = PrintQueue::new();
+    let sheets = printninja_lib::commands::print::MAX_SHEETS_PER_JOB + 1;
+    let response = run_print_with(
+        &cache_dir(),
+        &db,
+        &queue,
+        print_request("Lang"),
+        &SheetRenderer(sheets),
+    )
+    .await
+    .expect("the pipeline answers");
+    assert!(!response.success, "the cap must refuse the job");
+    assert!(
+        response.error.as_deref().unwrap_or("").contains("limit"),
+        "the refusal must name the cap: {:?}",
+        response.error
+    );
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(printer.received().is_empty(), "no bytes may reach the head");
+}
+
 /// The bare raster is not framed at all: the stored bytes are exactly
 /// the encoder output for the blank FakeRenderer raster, which pins the
 /// PDF/raster routing as well as the delivery.

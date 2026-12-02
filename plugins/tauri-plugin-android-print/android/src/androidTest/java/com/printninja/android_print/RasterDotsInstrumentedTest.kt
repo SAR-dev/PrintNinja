@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -44,9 +45,9 @@ class RasterDotsInstrumentedTest {
         var failure: String? = null
         renderDots(context, html, widthPx, heightPx) {
             if (it.isSuccess) {
-                val f = it.getOrThrow()
-                dots = f.readBytes()
-                f.delete()
+                val files = it.getOrThrow().files
+                dots = files[0].readBytes()
+                files.forEach { it.delete() }
             } else {
                 failure = it.exceptionOrNull()?.message
             }
@@ -92,5 +93,33 @@ class RasterDotsInstrumentedTest {
                 dots.copyOfRange(y * 40, (y + 1) * 40),
             )
         }
+    }
+
+    @Test
+    fun everySheetGetsItsOwnPackedDotFile() {
+        val html = "<html><body style=\"margin:0;padding:0\">" +
+            listOf("#000", "#fff", "#000").joinToString("") { color ->
+                "<div class=\"pn-sheet\" style=\"width:320px;height:20px;background:$color\"></div>"
+            } + "</body></html>"
+        val latch = CountDownLatch(1)
+        var files: List<java.io.File> = emptyList()
+        var failure: String? = null
+        renderDots(context, html, 320, 20) {
+            if (it.isSuccess) {
+                files = it.getOrThrow().files
+            } else {
+                failure = it.exceptionOrNull()?.message
+            }
+            latch.countDown()
+        }
+        assertTrue("render did not settle (error: $failure)", latch.await(30, TimeUnit.SECONDS))
+        failure?.let { throw AssertionError(it) }
+
+        assertEquals(3, files.size)
+        val rowBytes = 320 * 20 / 8
+        assertArrayEquals(ByteArray(rowBytes) { 0xFF.toByte() }, files[0].readBytes())
+        assertArrayEquals(ByteArray(rowBytes), files[1].readBytes())
+        assertArrayEquals(ByteArray(rowBytes) { 0xFF.toByte() }, files[2].readBytes())
+        files.forEach { it.delete() }
     }
 }

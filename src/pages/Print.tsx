@@ -314,6 +314,8 @@ function PrintForm() {
         paperPreset={paper.paperPreset}
         paperNotice={paper.paperNotice}
         thermalWarning={paper.thermalWarning}
+        readabilityWarning={paper.readabilityWarning}
+        binarization={paper.previewBinarization}
         canPrint={canPrint}
         blocker={blocker}
         handlePrint={handlePrint}

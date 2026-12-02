@@ -210,10 +210,10 @@
             </label>
             <label>
               <span class="field-label">Template</span>
-              <select x-model="template" class="input" :disabled="!apiOk || busy">
+              <select x-model="template" @change="onTemplateChange()" class="input" :disabled="!apiOk || busy">
                 <option value="" disabled x-text="templates.length ? 'Choose a template' : 'No templates loaded'"></option>
                 <template x-for="t in templates" :key="t.id">
-                  <option :value="t.name" x-text="`${t.name} (${t.page_w_mm} × ${t.page_h_mm} mm)`"></option>
+                  <option :value="t.name" x-text="`${t.name} (${t.page_w_mm} × ${t.page_h_mm} mm${t.track === 'scene' ? ' · label' : ''})`"></option>
                 </template>
               </select>
             </label>
@@ -223,14 +223,19 @@
           <div style="margin-top:18px">
             <div class="seg-group">
               <button class="seg" @click="source = 'json'" :class="source === 'json' ? 'seg active' : 'seg'" :disabled="!apiOk || busy">JSON</button>
-              <button class="seg" @click="source = 'url'" :class="source === 'url' ? 'seg active' : 'seg'" :disabled="!apiOk || busy">Data URL</button>
+              <!-- Scene jobs take their records inline; the API refuses a
+                   data URL for a label template. -->
+              <button class="seg" x-show="!isSceneTemplate" @click="source = 'url'" :class="source === 'url' ? 'seg active' : 'seg'" :disabled="!apiOk || busy">Data URL</button>
             </div>
             <template x-if="source === 'json'">
               <textarea x-model="dataJson" rows="8" spellcheck="false" class="input" :disabled="!apiOk || busy"></textarea>
             </template>
-            <template x-if="source === 'url'">
+            <template x-if="source === 'url' && !isSceneTemplate">
               <input type="url" x-model="dataUrl" placeholder="https://…" class="input mono" :disabled="!apiOk || busy" />
             </template>
+            <p class="muted small" x-show="isSceneTemplate" style="margin:8px 0 0">
+              Label templates take their records from JSON; the API does not accept a data URL for them.
+            </p>
           </div>
 
           <div class="row" style="margin-top:18px">
@@ -241,6 +246,57 @@
             <button class="btn btn-primary" @click="print()" :disabled="!apiOk || !printer || !template || busy">Print</button>
           </div>
         </section>
+
+        <!-- The same layout options the app's Print page exposes. All are
+             optional; blank keeps the template or printer default. -->
+        <details class="demo-card">
+          <summary>Layout &amp; data options</summary>
+          <div class="demo-grid" style="margin-top:16px">
+            <label>
+              <span class="field-label">Orientation</span>
+              <select x-model="orientation" class="input" :disabled="!apiOk || busy">
+                <option value="">Template default</option>
+                <option value="portrait">Portrait</option>
+                <option value="landscape">Landscape</option>
+              </select>
+            </label>
+            <label>
+              <span class="field-label">Fit</span>
+              <select x-model="fit" class="input" :disabled="!apiOk || busy">
+                <option value="">Template default</option>
+                <option value="fit-width">Fit width</option>
+                <option value="fit-page">Fit page</option>
+                <option value="shrink">Shrink</option>
+                <option value="fill">Fill</option>
+              </select>
+            </label>
+            <label x-show="!isSceneTemplate">
+              <span class="field-label">Records</span>
+              <input type="number" min="1" max="500" x-model.number="records" class="input" :disabled="!apiOk || busy" />
+            </label>
+          </div>
+          <fieldset style="margin-top:16px; border:0; padding:0">
+            <legend class="field-label" style="margin-bottom:6px">Margins (mm, optional)</legend>
+            <div class="demo-grid">
+              <template x-for="side in ['top', 'right', 'bottom', 'left']" :key="side">
+                <label>
+                  <span class="field-label" x-text="side"></span>
+                  <input type="number" min="0" max="300" step="0.1" x-model="margins[side]" class="input" :disabled="!apiOk || busy" />
+                </label>
+              </template>
+            </div>
+          </fieldset>
+          <div class="row" style="margin-top:16px">
+            <label class="row" style="gap:8px; align-items:center">
+              <input type="checkbox" x-model="test" :disabled="!apiOk || busy" />
+              <span class="small">Test print (use the template's sample data)</span>
+            </label>
+            <label class="row" style="gap:8px; align-items:center" x-show="!isSceneTemplate">
+              <input type="checkbox" x-model="grayscale" :disabled="!apiOk || busy" />
+              <span class="small">Grayscale</span>
+            </label>
+          </div>
+        </details>
 
         <!-- The result: job id, status, the real reason when it fails. -->
         <template x-if="job">
@@ -307,10 +363,27 @@
           }, null, 2),
           dataUrl: "",
           copies: 1,
+          orientation: "",
+          fit: "",
+          grayscale: false,
+          records: 1,
+          test: false,
+          margins: { top: "", right: "", bottom: "", left: "" },
           job: null,
           pollTimer: null,
 
           // ── helpers ──────────────────────────────────────────────
+          // The API decides the track from the template row. Knowing it
+          // here keeps the form honest: a scene job's records go inline
+          // as `data`, and `data_url` / `records` do not apply to it.
+          get isSceneTemplate() {
+            return this.templates.some(
+              (t) => t.name === this.template && t.track === "scene",
+            );
+          },
+          onTemplateChange() {
+            if (this.isSceneTemplate && this.source === "url") this.source = "json";
+          },
           // No content-type on plain GETs: with no custom headers the
           // browser sends a simple cross-origin request and skips the
           // preflight, which is one less thing between this page and the app.
@@ -404,11 +477,24 @@
             this.stopPolling();
             this.job = null;
             this.busy = true;
+            const settings = { copies: this.copies };
+            if (this.orientation) settings.orientation = this.orientation;
+            if (this.fit) settings.fit = this.fit;
+            if (this.grayscale && !this.isSceneTemplate) settings.grayscale = true;
+            if (!this.isSceneTemplate && this.records > 1) settings.records = this.records;
+            const margins = {};
+            for (const side of ["top", "right", "bottom", "left"]) {
+              const value = this.margins[side];
+              if (value !== "" && value != null) margins[side] = Number(value);
+            }
+            if (Object.keys(margins).length) settings.margins = margins;
+
             const body = {
               template: this.template,
               printer: this.printer,
-              settings: { copies: this.copies },
+              settings,
             };
+            if (this.test) body.test = true;
             if (this.source === "json") {
               try { body.data = JSON.parse(this.dataJson); }
               catch (e) {

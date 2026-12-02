@@ -10,6 +10,10 @@ export type SystemPrinter = SystemPrinterRow;
  * printers carry no width, so the field is optional. */
 export type PrintPagePrinter = SystemPrinter & {
   paper_width_mm?: number | null;
+  /** Saved printers only: the registered resolution, for the 1-bit preview. */
+  dpi?: number | null;
+  /** Saved printers only: the row's tuning JSON (carries `binarization`). */
+  default_settings_json?: string | null;
 };
 
 /**
@@ -36,6 +40,8 @@ function fromSaved(p: PrinterRow): PrintPagePrinter {
     language: p.language,
     status: p.status,
     paper_width_mm: p.paper_width_mm ?? null,
+    dpi: p.dpi ?? null,
+    default_settings_json: p.default_settings_json ?? null,
   };
 }
 

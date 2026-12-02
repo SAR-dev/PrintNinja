@@ -54,6 +54,28 @@ function escposBandRowsFromRow(json: string | null | undefined): string {
   }
 }
 
+function binarizationFromRow(json: string | null | undefined): {
+  mode: string;
+  threshold: string;
+} {
+  if (!json) return { mode: "threshold", threshold: "" };
+  try {
+    const root = JSON.parse(json) as {
+      binarization?: { mode?: string; threshold?: number };
+    };
+    const b = root.binarization;
+    return {
+      mode: b?.mode === "dither" ? "dither" : "threshold",
+      threshold:
+        b?.threshold != null && Number.isFinite(b.threshold)
+          ? String(b.threshold)
+          : "",
+    };
+  } catch {
+    return { mode: "threshold", threshold: "" };
+  }
+}
+
 /**
  * The Bluetooth pacing a row already has, as form strings: the `bluetooth`
  * key of the row's settings JSON (B4). A missing, half-empty or malformed
@@ -152,6 +174,8 @@ export function usePrinterForm(
     bt_chunk_bytes: "",
     bt_chunk_pause_ms: "",
     escpos_band_rows: "",
+    binarization_mode: "threshold",
+    binarization_threshold: "",
     label_profile: "",
     username: "",
     password: "",
@@ -191,6 +215,8 @@ export function usePrinterForm(
     bt_chunk_bytes: "",
     bt_chunk_pause_ms: "",
     escpos_band_rows: "",
+    binarization_mode: "threshold",
+    binarization_threshold: "",
     label_profile: "",
     username: "",
     password: "",
@@ -251,6 +277,9 @@ export function usePrinterForm(
       bt_chunk_bytes: pace.chunkBytes,
       bt_chunk_pause_ms: pace.pauseMs,
       escpos_band_rows: escposBandRowsFromRow(p.default_settings_json),
+      binarization_mode: binarizationFromRow(p.default_settings_json).mode,
+      binarization_threshold: binarizationFromRow(p.default_settings_json)
+        .threshold,
       // null (no pick) reads as "" — the language-based default.
       label_profile: p.label_profile ?? "",
       username: p.username ?? "",
@@ -539,6 +568,29 @@ export function usePrinterForm(
             t("printers.toast_save_failed", { error: describeError(e) }),
           );
         }
+      }
+      // Binarization is a per-row setting stored under the `binarization` key
+      // of the row's settings JSON, so it rides a second call after the row
+      // exists. A failure here loses only the custom conversion, not the row.
+      try {
+        await agent("set_printer_binarization", {
+          id: saved.id,
+          binarization:
+            req.binarization_mode === "threshold" &&
+            req.binarization_threshold.trim() === ""
+              ? null
+              : {
+                  mode: req.binarization_mode ?? "threshold",
+                  threshold:
+                    req.binarization_threshold.trim() === ""
+                      ? 128
+                      : Number(req.binarization_threshold),
+                },
+        });
+      } catch (e) {
+        notifyError(
+          t("printers.toast_save_failed", { error: describeError(e) }),
+        );
       }
       if (labelProfileFamily(req.language) !== null) {
         // The label model pick is a per-row setting stored outside the

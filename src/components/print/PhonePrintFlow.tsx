@@ -47,6 +47,7 @@ import type {
   PcTemplateInfo,
   RenderPair,
 } from "@/lib/agent/types";
+import type { Binarization } from "@/lib/render/thermalPreview";
 import type { PrintPagePrinter } from "@/lib/hooks/useSystemPrinters";
 import { usePrintStore } from "@/lib/store/printStore";
 
@@ -112,8 +113,12 @@ interface PhonePrintFlowProps {
   /** The paper-width notice under the printer picker (mismatch warning or
    * the one-time "no width saved" prompt), built by the Print page. */
   paperNotice?: React.ReactNode;
-  /** Warns that a command-language printer prints only one page per job. */
+  /** Warns that the job has more sheets than one job can carry. */
   thermalWarning?: string;
+  /** Small or faint text the printer's conversion would lose. */
+  readabilityWarning?: string;
+  /** Set for a command-language printer: draw the preview 1-bit. */
+  binarization?: Binarization | null;
 }
 
 /** Store fit values → their display key (the ids are kebab, keys are not). */
@@ -648,10 +653,19 @@ export function PhonePrintFlow(props: PhonePrintFlowProps) {
           {props.thermalWarning ? (
             <p
               role="alert"
-              data-testid="thermal-truncate-warning"
+              data-testid="thermal-sheets-warning"
               className="mb-2 rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning"
             >
               {props.thermalWarning}
+            </p>
+          ) : null}
+          {props.readabilityWarning ? (
+            <p
+              role="alert"
+              data-testid="thermal-readability-warning"
+              className="mb-2 rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning"
+            >
+              {props.readabilityWarning}
             </p>
           ) : null}
           {props.previewNotice && !props.previewError ? (
@@ -699,6 +713,7 @@ export function PhonePrintFlow(props: PhonePrintFlowProps) {
                 }}
                 fitMode={store.fitMode}
                 grayscale={store.grayscale}
+                binarization={props.binarization}
                 title={t("print.preview_region")}
               />
             </div>
@@ -761,6 +776,7 @@ export function PhonePrintFlow(props: PhonePrintFlowProps) {
         previewPaperH={props.previewPaperH}
         designW={props.designW}
         designH={props.designH}
+        labelOnly={props.labelOnly}
         onSpikeTest={props.onSpikeTest}
       />
 
@@ -1019,11 +1035,13 @@ function LayoutOptionsSheet({
   previewPaperH,
   designW,
   designH,
+  labelOnly,
   onSpikeTest,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   viaPc: boolean;
+  labelOnly: boolean;
   paperPreset: PaperKey;
   /** Effective paper size before orientation: what is sent and what Custom
    * starts from. */
@@ -1050,27 +1068,34 @@ function LayoutOptionsSheet({
         </DialogHeader>
         <div className="flex-1 overflow-y-auto p-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           <div className="space-y-4">
-            <PaperSizeFields
-              ids={{
-                select: "phone-paper",
-                width: "phone-paper-w",
-                height: "phone-paper-h",
-              }}
-              layout="stack"
-              paperPreset={paperPreset}
-              seedW={effPaperW}
-              seedH={effPaperH}
-              designW={designW}
-              designH={designH}
-            />
-            <p className="text-xs text-muted-foreground">
-              {t("print.paper_note", {
-                dw: designW,
-                dh: designH,
-                pw: previewPaperW,
-                ph: previewPaperH,
-              })}
-            </p>
+            {/* A scene (label) template takes its sheet size from the
+                template and the saved printer profile, so a per-print paper
+                pick would be ignored. The desktop fold already hides it. */}
+            {!labelOnly && (
+              <>
+                <PaperSizeFields
+                  ids={{
+                    select: "phone-paper",
+                    width: "phone-paper-w",
+                    height: "phone-paper-h",
+                  }}
+                  layout="stack"
+                  paperPreset={paperPreset}
+                  seedW={effPaperW}
+                  seedH={effPaperH}
+                  designW={designW}
+                  designH={designH}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t("print.paper_note", {
+                    dw: designW,
+                    dh: designH,
+                    pw: previewPaperW,
+                    ph: previewPaperH,
+                  })}
+                </p>
+              </>
+            )}
 
             <div className="space-y-1.5">
               <Label htmlFor="phone-orientation">

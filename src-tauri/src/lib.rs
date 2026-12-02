@@ -372,6 +372,7 @@ pub fn run() {
             commands::printer::update_printer,
             commands::printer::set_printer_tspl_tuning,
             commands::printer::set_printer_escpos_tuning,
+            commands::printer::set_printer_binarization,
             commands::printer::set_printer_bluetooth_delivery,
             commands::printer::delete_printer,
             commands::printer::get_printer,

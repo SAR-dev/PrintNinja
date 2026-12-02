@@ -484,6 +484,10 @@ const en = {
     pack_shippingLabel_desc: "4×6 label with sender, recipient and barcode",
     pack_kitchenTicket_name: "Kitchen Ticket",
     pack_kitchenTicket_desc: "80 mm kitchen ticket with modifiers and notes",
+    pack_label40x30_name: "Product Label 40×30",
+    pack_label40x30_desc: "40×30 mm thermal label with price and barcode",
+    pack_receipt58_name: "Receipt 58 mm",
+    pack_receipt58_desc: "Compact 58 mm receipt for thermal printers",
     pack_blank_name: "Blank",
     pack_blank_desc: "Minimal template with a single message",
     pack_size: "{{w}} × {{h}} mm",
@@ -613,12 +617,16 @@ const en = {
     preview_empty_data: "The data is an empty array: nothing to print.",
     preview_truncated:
       "Showing first {{shown}} of {{total}} pages — the print has them all.",
-    // Command-language printers (ESC/POS, ZPL, TSPL, CPCL, raster) rasterize
-    // a single paper-height bitmap, so a multi-sheet job is cut off after
-    // the first page. This is the preview's frontend mitigation; the actual
-    // multi-sheet output is backend work (MISSING_FEATURES item 49).
-    thermal_truncate:
-      "This printer prints one page at a time, so a multi-page job prints only its first page.",
+    thermal_sheet_limit:
+      "This job has at least {{sheets}} sheets, but this label size allows {{max}} per job. Print fewer records at a time or it will be refused.",
+    readability_small:
+      "Some text is only {{px}} px ({{dots}} dots at {{dpi}} dpi) and may fill in when printed. Keep type at {{min}} dots or larger.",
+    readability_faint:
+      "Light text ({{colors}}) will print blank at this printer's threshold. Use a darker color or lower the printer's threshold.",
+    preview_one_bit:
+      "Preview shown as the printer will draw it (black and white).",
+    preview_one_bit_dither:
+      "Preview shown in gray; this printer dithers, so tones print as dots.",
     preview_unavailable: "Preview unavailable: {{error}}",
     // The label (scene) track: the preview prepares the job against a
     // saved label printer and draws its 1-bit sheets, the picker offers
@@ -675,6 +683,12 @@ const en = {
     escpos_band_rows: "ESC/POS image band height (rows)",
     escpos_band_rows_hint:
       "ESC/POS only: how many image rows go in each raster command. Blank keeps the built-in default (256). If a test page prints a couple of stray characters instead of the image, try 64 or 24.",
+    binarization_mode: "Image conversion",
+    binarization_threshold_mode: "Threshold (crisp text)",
+    binarization_dither_mode: "Dither (photos)",
+    binarization_threshold: "Threshold",
+    binarization_threshold_hint:
+      "Applies to command-language (thermal) prints: threshold turns grey darker than this value into dots; dither spreads grey into a dot pattern. Ignored by PDF printers.",
     label_model: "Label model",
     label_model_auto: "Auto (language default)",
     label_model_hint:
@@ -845,6 +859,9 @@ const en = {
     err_escpos_band_int: "Image band height must be a whole number",
     err_escpos_band_min: "Image band height must be at least 8",
     err_escpos_band_max: "Image band height must be at most 2303",
+    err_binarization_mode: "Image conversion must be threshold or dither",
+    err_binarization_threshold:
+      "Threshold must be a whole number from 0 to 255",
     err_invalid: "Invalid printer",
     lang_pdf: "PDF",
     lang_escpos: "ESC/POS (receipt)",

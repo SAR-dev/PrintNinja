@@ -633,6 +633,7 @@ pub async fn peer_render_request(
         orientation: req.orientation,
         language: req.language,
         dpi: req.dpi.clamp(1, 1200),
+        binarization: req.binarization.unwrap_or_default(),
     };
     crate::api::peer_consume::render_on(&pair, &job)
         .await

@@ -85,6 +85,7 @@ start their own copies with isolated databases.
 | Command | Purpose |
 |---|---|
 | `pnpm check` | Run the project checks locally (add `--rust` or `--e2e`; `pnpm check:full` before a release) |
+| `pnpm check:resources` | Check CPU load and free disk before a heavy build |
 | `pnpm build` | Type-check and build the web app |
 | `pnpm test` | Unit tests (Vitest) |
 | `pnpm lint` | Biome |
@@ -98,6 +99,21 @@ start their own copies with isolated databases.
 | `pnpm test:rust:report` | Same, writing a JUnit report to `src-tauri/test-report/junit.xml` |
 
 Run `pnpm check` before you push. See [CI.md](./CI.md).
+
+### Resource preflight
+
+`pnpm check` runs `pnpm check:resources` first. That guard samples CPU usage
+and the 1-minute load average per core, then checks free disk on the volume
+holding the repo. It exits non-zero before installing or building anything
+when CPU is above 90%, load is above 2.0 per core, or free disk is under
+10 GB, so a heavy Rust or Android build cannot push an already busy machine
+over the edge. You can also run it on its own with `pnpm check:resources`.
+
+Thresholds can be overridden per run with flags (for example
+`pnpm check:resources --min-disk-gb=20`) or with the `CHECK_MAX_CPU_PERCENT`,
+`CHECK_MAX_LOAD_PER_CORE`, `CHECK_MIN_FREE_DISK_GB`, `CHECK_DISK_PATH` and
+`CHECK_SAMPLE_MS` environment variables. `pnpm check --list` shows the guard
+as the first step.
 
 ## Run the share service
 

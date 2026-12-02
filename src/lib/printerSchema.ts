@@ -311,6 +311,25 @@ export const printerFormSchema = z
       8,
       2303,
     ),
+    // 1-bit conversion for command-language prints. Mode is "threshold"
+    // (crisp text, the original behavior) or "dither" (photos). The
+    // threshold stays a string so a blank field means the built-in 128; a
+    // value must be a whole number a Rust `u8` accepts (0 to 255), and is
+    // ignored in dither mode.
+    binarization_mode: z
+      .enum(["threshold", "dither"], {
+        errorMap: () => ({ message: "printers.err_binarization_mode" }),
+      })
+      .optional(),
+    binarization_threshold: z
+      .string()
+      .trim()
+      .refine((v) => v === "" || /^\d+$/.test(v), {
+        message: "printers.err_binarization_threshold",
+      })
+      .refine((v) => v === "" || Number(v) <= 255, {
+        message: "printers.err_binarization_threshold",
+      }),
     // IPP sign-in: blank user means the built-in `PrintNinja` identity,
     // blank password means no HTTP authentication at all. On an edit the
     // field starts blank and is never prefilled, so the hook omits
@@ -355,6 +374,8 @@ export interface LoosePrinterForm {
   bt_chunk_bytes: string;
   bt_chunk_pause_ms: string;
   escpos_band_rows: string;
+  binarization_mode: string;
+  binarization_threshold: string;
   // The bundled label model the row prints scene jobs with; "" is the
   // language-based default. Stored outside the core row, so it stays out
   // of the zod schema — a second call writes it after the row exists.

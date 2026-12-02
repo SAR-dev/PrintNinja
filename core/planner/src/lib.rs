@@ -4,11 +4,22 @@
 //! track (decided 2026-11-20), then the profile's language and the
 //! scene itself pick the path:
 //!
-//! | track            | media        | path                            |
-//! | ---------------- | ------------ | ------------------------------- |
-//! | `html`           | `page`       | browser                         |
-//! | `scene`          | `page`       | pdf                             |
-//! | `scene`          | label/roll   | native → raster (reason recorded) |
+//! | track            | media        | printer language     | path                              |
+//! | ---------------- | ------------ | -------------------- | --------------------------------- |
+//! | `html`           | `page`       | any                  | browser                           |
+//! | `html`           | label/roll   | thermal command      | document raster                   |
+//! | `html`           | label/roll   | `pdf`                | browser (reason recorded)         |
+//! | `scene`          | `page`       | any                  | pdf                               |
+//! | `scene`          | label/roll   | thermal command      | native → raster (reason recorded) |
+//! | `scene`          | label/roll   | `pdf`                | pdf (reason recorded)             |
+//!
+//! A document on a thermal printer cannot take the browser's PDF — the head
+//! speaks ESC/POS, ZPL, TSPL or CPCL — so the document is paginated into
+//! sheets the size of one label or receipt segment, each captured as a
+//! bitmap and converted to 1-bit raster commands with the printer's
+//! binarization. Every sheet is its own unit, so a long receipt prints as
+//! several segments, each followed by the printer's cut or gap, instead of
+//! losing everything after the first.
 //!
 //! On the thermal track the planner tries the native command path first
 //! — the encoder says, element by element, whether the scene fits the
@@ -38,6 +49,12 @@ pub enum OutputPath {
     /// The template rendered to PDF by a headless browser, sent through
     /// the OS print path — the document track.
     Browser,
+    /// The template rendered by a headless browser, paginated into sheets
+    /// the size of one label or receipt segment, and each sheet captured
+    /// and converted to 1-bit raster commands in the profile's thermal
+    /// language — the document track on a thermal printer. One unit per
+    /// sheet, with the printer's binarization applied.
+    DocumentRaster,
 }
 
 /// The chosen path, and why, when it is not the track's preferred one.
@@ -96,10 +113,29 @@ pub fn plan(job: &ExpandedJob, template: &Template, profile: &Profile) -> Result
 
     // 2. Track routing.
     match template.format {
-        pn_scene::Format::Html => Ok(Plan {
-            path: OutputPath::Browser,
-            fallback: None,
-        }),
+        pn_scene::Format::Html => match template.media {
+            pn_scene::Media::Page { .. } => Ok(Plan {
+                path: OutputPath::Browser,
+                fallback: None,
+            }),
+            pn_scene::Media::Label { .. } | pn_scene::Media::Roll { .. } => match meta.language {
+                // A document for a thermal head: the browser's PDF is not
+                // a language the head speaks, so each sheet is captured
+                // and sent as raster commands.
+                Language::Escpos | Language::Zpl | Language::Tspl | Language::Cpcl => Ok(Plan {
+                    path: OutputPath::DocumentRaster,
+                    fallback: None,
+                }),
+                // The printer takes the document as PDF, at the label's
+                // size, through the OS print path.
+                Language::Pdf => Ok(Plan {
+                    path: OutputPath::Browser,
+                    fallback: Some(format!(
+                        "the {kind} document needs raster output and this printer speaks pdf, not a thermal language — rendered to PDF and sent through the OS print path instead"
+                    )),
+                }),
+            },
+        },
         pn_scene::Format::Scene => match template.media {
             pn_scene::Media::Page { .. } => Ok(Plan {
                 path: OutputPath::Pdf,
@@ -318,6 +354,94 @@ native = ["CODE128"]
         let plan = plan(&job, &t, &profile("office-laser-cups")).unwrap();
         assert_eq!(plan.path, OutputPath::Browser);
         assert_eq!(plan.fallback, None);
+    }
+
+    /// A copy of a shipped profile with its media list replaced.
+    fn profile_with_media(name: &str, media: &str) -> Profile {
+        let path = format!(
+            "{}/../profiles/profiles/{name}.toml",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let text = fs::read_to_string(path).unwrap();
+        let swapped = text
+            .lines()
+            .map(|l| {
+                if l.trim_start().starts_with("media = [") {
+                    format!("media = [{media}]")
+                } else {
+                    l.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        pn_profiles::parse(&swapped).unwrap()
+    }
+
+    fn html_template(media: TemplateMedia) -> Template {
+        let mut t = template(Format::Html, media);
+        t.html = Some("<html></html>".into());
+        t
+    }
+
+    /// An html document on a ZPL label printer: every sheet is captured
+    /// and sent as raster commands, never as the browser's PDF.
+    #[test]
+    fn an_html_document_on_a_label_printer_plans_document_raster() {
+        let t = html_template(TemplateMedia::Label {
+            width_mm: 100.0,
+            height_mm: 150.0,
+        });
+        let job = ExpandedJob { outputs: vec![] };
+        for name in ["gk420d", "zd421", "ttp-244-pro", "ct-s500", "ql-820nwb"] {
+            let plan = plan(&job, &t, &profile(name)).unwrap();
+            assert_eq!(plan.path, OutputPath::DocumentRaster, "{name}");
+            assert_eq!(plan.fallback, None, "{name}");
+        }
+    }
+
+    /// An html receipt on an ESC/POS roll.
+    #[test]
+    fn an_html_document_on_a_receipt_roll_plans_document_raster() {
+        let t = html_template(TemplateMedia::Roll {
+            width_mm: 58.0,
+            label_height_mm: 100.0,
+        });
+        let job = ExpandedJob { outputs: vec![] };
+        for name in ["generic-thermal-58mm", "rp325", "tm-t88vii"] {
+            let plan = plan(&job, &t, &profile(name)).unwrap();
+            assert_eq!(plan.path, OutputPath::DocumentRaster, "{name}");
+            assert_eq!(plan.fallback, None, "{name}");
+        }
+    }
+
+    /// A label document for a printer that speaks pdf: the browser track,
+    /// with the reason recorded.
+    #[test]
+    fn an_html_label_on_a_pdf_printer_falls_back_to_the_browser() {
+        let t = html_template(TemplateMedia::Label {
+            width_mm: 100.0,
+            height_mm: 150.0,
+        });
+        let job = ExpandedJob { outputs: vec![] };
+        let pdf_labels = profile_with_media("office-laser-cups", "\"label\"");
+        let plan = plan(&job, &t, &pdf_labels).unwrap();
+        assert_eq!(plan.path, OutputPath::Browser);
+        let why = plan.fallback.expect("a recorded reason");
+        assert!(why.contains("label document"), "{why}");
+        assert!(why.contains("pdf"), "{why}");
+    }
+
+    /// The media rule still comes first: a roll document on a label-only
+    /// printer is a mismatch, whatever the track.
+    #[test]
+    fn an_html_roll_on_a_label_printer_is_a_media_mismatch() {
+        let t = html_template(TemplateMedia::Roll {
+            width_mm: 58.0,
+            label_height_mm: 100.0,
+        });
+        let job = ExpandedJob { outputs: vec![] };
+        let err = plan(&job, &t, &profile("gk420d")).unwrap_err();
+        assert_eq!(err.template, "roll");
     }
 
     /// A label scene on a page-only printer: no path takes it.

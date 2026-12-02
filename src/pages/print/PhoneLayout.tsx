@@ -1,3 +1,4 @@
+import type { Binarization } from "@/lib/render/thermalPreview";
 import { PhonePrintFlow } from "@/components/print/PhonePrintFlow";
 import type { TemplateListRow } from "@/lib/templates/listTemplates";
 import type { PrintPagePrinter } from "@/lib/hooks/useSystemPrinters";
@@ -51,6 +52,8 @@ export function PhoneLayout({
   paperPreset,
   paperNotice,
   thermalWarning,
+  readabilityWarning,
+  binarization,
   canPrint,
   blocker,
   handlePrint,
@@ -100,6 +103,8 @@ export function PhoneLayout({
   paperPreset: PaperKey;
   paperNotice: React.ReactNode;
   thermalWarning: string;
+  readabilityWarning: string;
+  binarization: Binarization | null;
   canPrint: boolean;
   blocker: string;
   handlePrint: (retry?: boolean) => void;
@@ -146,6 +151,8 @@ export function PhoneLayout({
         paperPreset={paperPreset}
         paperNotice={paperNotice}
         thermalWarning={thermalWarning}
+        readabilityWarning={readabilityWarning}
+        binarization={binarization}
         canPrint={canPrint}
         blocker={blocker}
         onPrint={() => void handlePrint(false)}

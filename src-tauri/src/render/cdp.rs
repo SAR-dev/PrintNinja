@@ -280,6 +280,30 @@ struct Page<'a> {
     sheets: u32,
 }
 
+/// Set the screenshot viewport. Called before navigation and again when the
+/// loaded page reported more than one sheet, so one capture can hold every
+/// stacked `.pn-sheet`.
+async fn set_viewport(
+    conn: &Connection,
+    session: Option<&str>,
+    w_px: u32,
+    h_px: u32,
+) -> Result<()> {
+    conn.call(
+        session,
+        "Emulation.setDeviceMetricsOverride",
+        json!({ "width": w_px, "height": h_px, "deviceScaleFactor": 1, "mobile": false }),
+    )
+    .await?;
+    conn.call(
+        session,
+        "Emulation.setScrollbarsHidden",
+        json!({ "hidden": true }),
+    )
+    .await?;
+    Ok(())
+}
+
 impl<'a> Page<'a> {
     /// Open a tab on `url` and wait until it has loaded, fonts included.
     /// `viewport` is the window size in CSS px for a screenshot (1 px = 1
@@ -341,18 +365,7 @@ impl<'a> Page<'a> {
 
         conn.call(s, "Page.enable", json!({})).await?;
         if let Some((w, h)) = viewport {
-            conn.call(
-                s,
-                "Emulation.setDeviceMetricsOverride",
-                json!({ "width": w, "height": h, "deviceScaleFactor": 1, "mobile": false }),
-            )
-            .await?;
-            conn.call(
-                s,
-                "Emulation.setScrollbarsHidden",
-                json!({ "hidden": true }),
-            )
-            .await?;
+            set_viewport(conn, s, w, h).await?;
         }
 
         // Subscribe before navigating: `load` must not be missed.
@@ -446,8 +459,26 @@ impl<'a> Page<'a> {
     }
 
     /// `Page.captureScreenshot` of the viewport as a PNG, with the sheet
-    /// count the loaded page reported (see [`Page::open`]).
-    async fn screenshot(&self) -> Result<(Vec<u8>, u32)> {
+    /// count the loaded page reported (see [`Page::open`]). When the page
+    /// paginated into more than one sheet, the viewport is resized to hold
+    /// all of them before the capture, so the PNG can be sliced per sheet.
+    async fn screenshot(&self, w_px: u32, h_px: u32) -> Result<(Vec<u8>, u32)> {
+        if self.sheets > 1 {
+            // A viewport taller than the browser's surface limit produces a
+            // blank or partial PNG. Fail loudly instead of sending a job with
+            // sheets missing.
+            let capture_h = h_px.saturating_mul(self.sheets);
+            if capture_h as usize > crate::render::raster::MAX_CAPTURE_HEIGHT_PX {
+                bail!(
+                    "{}",
+                    crate::render::raster::capture_limit_message(
+                        self.sheets as usize,
+                        h_px as usize
+                    )
+                );
+            }
+            set_viewport(self.conn, Some(&self.session), w_px, capture_h).await?;
+        }
         let r = self
             .conn
             .call(
@@ -852,7 +883,7 @@ impl PersistentBrowser {
         let conn = browser.conn.clone();
         let job = async {
             let page = Page::open(&conn, url, Some((w_px, h_px)), fallback_sheets).await?;
-            let result = page.screenshot().await;
+            let result = page.screenshot(w_px, h_px).await;
             page.close().await;
             result
         };
@@ -918,13 +949,32 @@ mod tests {
 
     /// A DevTools server that answers just enough of the protocol for a
     /// render, and records what it was asked.
-    #[derive(Clone, Default)]
+    #[derive(Clone)]
     struct Fake {
         log: Arc<StdMutex<Vec<String>>>,
         sessions: Arc<AtomicU64>,
+        /// The sheet count `Runtime.evaluate` reports for the loaded page.
+        sheets: u32,
+    }
+
+    impl Default for Fake {
+        fn default() -> Self {
+            Self {
+                log: Arc::new(StdMutex::new(Vec::new())),
+                sessions: Arc::new(AtomicU64::new(0)),
+                sheets: 1,
+            }
+        }
     }
 
     impl Fake {
+        fn with_sheets(sheets: u32) -> Self {
+            Self {
+                sheets,
+                ..Self::default()
+            }
+        }
+
         fn methods(&self) -> Vec<String> {
             self.log.lock().unwrap().clone()
         }
@@ -963,7 +1013,9 @@ mod tests {
                                 }
                                 // The final sheet count: 1, like a page that
                                 // did not paginate.
-                                "Runtime.evaluate" => json!({ "result": { "value": 1 } }),
+                                "Runtime.evaluate" => {
+                                    json!({ "result": { "value": this.sheets } })
+                                }
                                 "Page.printToPDF" => json!({ "data": "JVBERi1mYWtl" }), // %PDF-fake
                                 "Page.captureScreenshot" => json!({ "data": "UE5HRkFLRQ==" }), // PNGFAKE
                                 _ => json!({}),
@@ -1079,6 +1131,34 @@ exec sleep 60
         // The browser's own count wins over the static fallback.
         assert_eq!(sheets, 1);
         let m = fake.methods();
+        let pos = |name: &str| m.iter().position(|x| x == name).unwrap();
+        assert!(pos("Emulation.setDeviceMetricsOverride") < pos("Page.navigate"));
+        assert!(pos("Page.navigate") < pos("Page.captureScreenshot"));
+        edge.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_multi_sheet_screenshot_expands_the_viewport_before_capture() {
+        let rig = Rig::new();
+        let fake = Fake::with_sheets(3);
+        let cfg = fake_edge(&rig.cache, fake.serve().await);
+        let edge = PersistentBrowser::default();
+
+        let (png, sheets) = edge
+            .screenshot(&cfg, "file:///x.html", 200, 100, 1)
+            .await
+            .unwrap();
+
+        assert_eq!(png, b"PNGFAKE");
+        assert_eq!(sheets, 3);
+        let m = fake.methods();
+        assert_eq!(
+            m.iter()
+                .filter(|x| *x == "Emulation.setDeviceMetricsOverride")
+                .count(),
+            2,
+            "the tall viewport is applied after the page reports its sheets"
+        );
         let pos = |name: &str| m.iter().position(|x| x == name).unwrap();
         assert!(pos("Emulation.setDeviceMetricsOverride") < pos("Page.navigate"));
         assert!(pos("Page.navigate") < pos("Page.captureScreenshot"));

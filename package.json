@@ -15,6 +15,7 @@
     "lint:fix": "biome check --write",
     "check": "node scripts/check.mjs",
     "check:full": "node scripts/check.mjs --all",
+    "check:resources": "node scripts/check-resources.mjs",
     "check:tauri-args": "node scripts/check-tauri-args.mjs",
     "format": "biome format --write",
     "format:check": "biome format",

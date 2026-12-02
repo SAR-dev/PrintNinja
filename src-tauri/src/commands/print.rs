@@ -217,6 +217,27 @@ pub trait JobRenderer: Send + Sync {
         ))
     }
 
+    /// Rasterize every `.pn-sheet` of `final_html`, in sheet order. The
+    /// second element is the sheet count the renderer observed; a renderer
+    /// that captured fewer sheets than it reports must fail instead of
+    /// returning a short list, so no job is silently truncated.
+    ///
+    /// The default wraps [`Self::rasterize`], which keeps existing test
+    /// doubles compiling and keeps the one-bitmap refusal for renderers that
+    /// cannot rasterize at all. Platform renderers override this when they
+    /// can capture more than one sheet.
+    async fn rasterize_sheets(
+        &self,
+        final_html: &str,
+        w_px: usize,
+        h_px: usize,
+        binarization: &crate::render::raster::Binarization,
+    ) -> anyhow::Result<(Vec<crate::render::raster::RasterImage>, u32)> {
+        let _ = binarization;
+        let (raster, sheets) = self.rasterize(final_html, w_px, h_px).await?;
+        Ok((vec![raster], sheets))
+    }
+
     /// Render finished HTML to the bytes a printer head takes, choosing the
     /// renderer call by printer language. This is the print pipeline's
     /// stage 4, shared with the peer-render endpoint so both run the
@@ -238,6 +259,7 @@ pub trait JobRenderer: Send + Sync {
         label_gap_mm: Option<f64>,
         tspl: &crate::transport::label_langs::tspl::TsplTuning,
         escpos: &crate::transport::escpos::EscPosTuning,
+        binarization: &crate::render::raster::Binarization,
     ) -> anyhow::Result<(Vec<u8>, &'static str)> {
         match language {
             crate::transport::PrinterLanguage::Pdf => self
@@ -254,26 +276,40 @@ pub trait JobRenderer: Send + Sync {
                 // The sheet is laid out in mm; map it onto the dot viewport
                 // so one mm of design is one mm of label at this dpi.
                 let raster_html = crate::render::layout::fit_to_dots(final_html, w_px, paper_w_mm);
-                let (raster, sheets) = self.rasterize(&raster_html, w_px, h_px).await?;
-                // The browser may have paginated the overflow into extra
-                // sheets after the static pre-flight count (which only sees
-                // the divs the layout wrote). The head can only print the
-                // one sheet this bitmap holds, so refuse rather than
-                // silently drop the rest.
+                let (rasters, sheets) = self
+                    .rasterize_sheets(&raster_html, w_px, h_px, binarization)
+                    .await?;
+                // Renderers that cannot capture every sheet still refuse
+                // loudly, so a job is never printed with sheets missing.
                 if let Some(msg) = multi_sheet_message(lang, sheets) {
                     return Err(anyhow::anyhow!("{msg}"));
                 }
-                crate::transport::encode_for_language_tuned(
-                    lang,
-                    &raster,
-                    paper_w_mm,
-                    paper_h_mm,
-                    dpi,
-                    label_gap_mm,
-                    tspl,
-                    escpos,
-                )
-                .map_err(|e| anyhow::anyhow!(e))
+                if rasters.is_empty() || rasters.len() != sheets as usize {
+                    return Err(anyhow::anyhow!(
+                        "rasterizer captured {} of {sheets} sheets; refusing to print a truncated job",
+                        rasters.len()
+                    ));
+                }
+                // Every language wrapper emits a self-contained frame, so
+                // appending them prints one label/receipt segment per sheet.
+                let mut bytes = Vec::new();
+                let mut mime = "application/octet-stream";
+                for raster in &rasters {
+                    let (frame, frame_mime) = crate::transport::encode_for_language_tuned(
+                        lang,
+                        raster,
+                        paper_w_mm,
+                        paper_h_mm,
+                        dpi,
+                        label_gap_mm,
+                        tspl,
+                        escpos,
+                    )
+                    .map_err(|e| anyhow::anyhow!(e))?;
+                    mime = frame_mime;
+                    bytes.extend_from_slice(&frame);
+                }
+                Ok((bytes, mime))
             }
         }
     }
@@ -298,6 +334,17 @@ impl JobRenderer for PdfRenderer {
         h_px: usize,
     ) -> anyhow::Result<(crate::render::raster::RasterImage, u32)> {
         self.html_to_raster(final_html, w_px, h_px).await
+    }
+
+    async fn rasterize_sheets(
+        &self,
+        final_html: &str,
+        w_px: usize,
+        h_px: usize,
+        binarization: &crate::render::raster::Binarization,
+    ) -> anyhow::Result<(Vec<crate::render::raster::RasterImage>, u32)> {
+        self.html_to_rasters(final_html, w_px, h_px, binarization)
+            .await
     }
 }
 
@@ -641,10 +688,20 @@ pub fn validate_page_range(raw: Option<&str>) -> AppResult<()> {
     Ok(())
 }
 
-/// The refusal message for a command-language job whose rendered page holds
-/// `sheets` sheets: the head prints one bitmap per job, so any sheet past
-/// the first would be dropped (MISSING_FEATURES item 49). PDF printers are
-/// unaffected: each sheet is its own PDF page.
+/// Largest document job a command-language head will be asked to print.
+/// Matches the layout's own cap so a job cannot be built in one place and
+/// rejected in the other.
+///
+/// This is a ceiling, not the usual limit: every capture path is also bound
+/// by [`crate::render::raster::MAX_CAPTURE_HEIGHT_PX`], so a tall label
+/// reaches that first (about 13 sheets at 100 x 150 mm and 203 dpi). See
+/// [`capture_surface_message`].
+pub const MAX_SHEETS_PER_JOB: usize = 200;
+
+/// Refuse only jobs above the sheet cap. Multiple sheets are now printed as
+/// one frame per sheet, so a job is no longer refused just because it holds
+/// more than one record. A renderer that cannot capture every sheet fails
+/// with its own explicit error instead of reaching here.
 pub fn multi_sheet_message(
     language: &crate::transport::PrinterLanguage,
     sheets: u32,
@@ -652,24 +709,38 @@ pub fn multi_sheet_message(
     if matches!(language, crate::transport::PrinterLanguage::Pdf) {
         return None;
     }
-    (sheets > 1).then(|| {
+    (sheets as usize > MAX_SHEETS_PER_JOB).then(|| {
         format!(
-            "This job has {sheets} sheets, but this printer's command language \
-             prints only one page per job, so the rest would be dropped. \
-             Print one record at a time, or use a printer set to PDF."
+            "This job has {sheets} sheets, above the {MAX_SHEETS_PER_JOB}-sheet limit. \
+             Split it into smaller jobs."
         )
     })
 }
 
-/// Command-language printers print one bitmap per job, so refuse a job that
-/// lays out more than one sheet instead of silently printing a truncated
-/// receipt.
-///
-/// This is the pre-flight half of the guard: it counts the sheets the
-/// layout wrote (one per record). A single design that the browser later
-/// paginates onto extra sheets is caught by the post-render check in
+/// Refuse a multi-sheet command-language job whose sheets cannot fit one
+/// capture surface. Every capture path would refuse it anyway, but only after
+/// launching a browser (or, on a phone, after the PC has been asked), so the
+/// pipeline checks first, with the same message. Single-sheet jobs and PDF
+/// printers are never affected.
+pub fn capture_surface_message(
+    language: &crate::transport::PrinterLanguage,
+    sheets: u32,
+    paper_h_mm: f64,
+    dpi: u32,
+) -> Option<String> {
+    if matches!(language, crate::transport::PrinterLanguage::Pdf) || sheets <= 1 {
+        return None;
+    }
+    let h_px = crate::render::raster::dots_for_mm(paper_h_mm, dpi);
+    (h_px.saturating_mul(sheets as usize) > crate::render::raster::MAX_CAPTURE_HEIGHT_PX)
+        .then(|| crate::render::raster::capture_limit_message(sheets as usize, h_px))
+}
+
+/// Pre-flight half of the sheet cap: count the sheets the layout wrote
+/// (one per record) before rendering. A single design that the browser
+/// paginates into more sheets is caught by the post-render check in
 /// [`render_for_language`](JobRenderer::render_for_language), which gets
-/// the browser's final sheet count from the renderer.
+/// the browser's final count from the renderer.
 pub fn multi_sheet_refusal(
     language: &crate::transport::PrinterLanguage,
     final_html: &str,
@@ -1651,10 +1722,20 @@ async fn run_stages(
     // app no longer ships a PDF rasteriser.
     let tspl_tuning = printer.as_ref().map(|p| p.tspl).unwrap_or_default();
     let escpos_tuning = printer.as_ref().map(|p| p.escpos).unwrap_or_default();
+    let binarization = printer.as_ref().map(|p| p.binarization).unwrap_or_default();
     let sheet_refusal = if req.pdf.as_ref().is_some_and(|p| !p.is_empty()) {
         None
     } else {
-        multi_sheet_refusal(&language, &final_html)
+        // The 200-sheet cap reads first, then the capture surface, which is
+        // what a tall label actually runs into.
+        multi_sheet_refusal(&language, &final_html).or_else(|| {
+            capture_surface_message(
+                &language,
+                crate::render::layout::count_static_sheets(&final_html),
+                paper_h_mm,
+                dpi,
+            )
+        })
     };
     let rendered: anyhow::Result<(Vec<u8>, String)> = if let Some(msg) = sheet_refusal {
         Err(anyhow::anyhow!(msg))
@@ -1723,6 +1804,7 @@ async fn run_stages(
                     orientation: orientation.clone(),
                     language: crate::api::peer_consume::language_name(&language).into(),
                     dpi,
+                    binarization,
                 };
                 crate::api::peer_consume::render_best_required(
                     candidates,
@@ -1743,6 +1825,7 @@ async fn run_stages(
                         orientation: orientation.clone(),
                         language: crate::api::peer_consume::language_name(&language).into(),
                         dpi,
+                        binarization,
                     };
                     Ok(crate::api::peer_consume::render_best(candidates, &job).await)
                 }
@@ -1771,6 +1854,7 @@ async fn run_stages(
                                 printer.as_ref().and_then(|p| p.label_gap_mm),
                                 &tspl_tuning,
                                 &escpos_tuning,
+                                &binarization,
                             )
                             .await
                             .map(|(b, m)| (b, m.to_string()))
@@ -2104,6 +2188,9 @@ pub struct StoredPrinter {
     /// ESC/POS raster band height from the row's `default_settings_json`;
     /// the default is the built-in 256 rows.
     pub escpos: crate::transport::escpos::EscPosTuning,
+    /// 1-bit conversion (mode and threshold) from the same settings JSON;
+    /// defaults to a threshold of 128, which keeps old bytes identical.
+    pub binarization: crate::render::raster::Binarization,
     /// Driverless Bluetooth pacing from the row's
     /// `default_settings_json`; defaults are the built-in pace.
     pub bluetooth: crate::transport::BluetoothDelivery,
@@ -2193,6 +2280,9 @@ pub fn lookup_printer(db: &DbState, name: &str) -> Option<StoredPrinter> {
                     r.get::<_, Option<String>>(11)?.as_deref(),
                 ),
                 escpos: crate::transport::escpos::EscPosTuning::from_settings_json(
+                    r.get::<_, Option<String>>(11)?.as_deref(),
+                ),
+                binarization: crate::render::raster::Binarization::from_settings_json(
                     r.get::<_, Option<String>>(11)?.as_deref(),
                 ),
                 bluetooth: crate::transport::BluetoothDelivery::from_settings_json(
@@ -3268,15 +3358,33 @@ mod tests {
     }
 
     #[test]
-    fn command_language_refuses_more_than_one_sheet() {
+    fn two_sheets_are_allowed_and_the_cap_is_enforced() {
         use crate::transport::PrinterLanguage as L;
         let two = r#"<div class="pn-sheet" data-page="0"></div><div class="pn-sheet" data-page="0"></div>"#;
         let one = r#"<div class="pn-sheet" data-page="0"></div>"#;
-        assert!(multi_sheet_refusal(&L::Escpos, two).is_some());
-        assert!(multi_sheet_refusal(&L::Zpl, two).is_some());
+        assert!(multi_sheet_refusal(&L::Escpos, two).is_none());
+        assert!(multi_sheet_refusal(&L::Zpl, two).is_none());
         assert!(multi_sheet_refusal(&L::Escpos, one).is_none());
         // PDF printers get every sheet as a page.
         assert!(multi_sheet_refusal(&L::Pdf, two).is_none());
+        assert!(multi_sheet_message(&L::Tspl, MAX_SHEETS_PER_JOB as u32 + 1)
+            .unwrap()
+            .contains("limit"));
+    }
+
+    #[test]
+    fn tall_labels_hit_the_capture_surface_before_the_sheet_cap() {
+        use crate::transport::PrinterLanguage as L;
+        // 100 x 150 mm at 203 dpi: 13 sheets fit, 14 do not.
+        assert!(capture_surface_message(&L::Zpl, 13, 150.0, 203).is_none());
+        let msg = capture_surface_message(&L::Zpl, 14, 150.0, 203).expect("14 sheets refused");
+        assert!(msg.contains("fits 13 sheets"), "{msg}");
+        assert!(msg.contains("print fewer sheets"), "{msg}");
+        // Small labels are nowhere near it.
+        assert!(capture_surface_message(&L::Tspl, 66, 30.0, 203).is_none());
+        // One sheet and PDF printers are never refused here.
+        assert!(capture_surface_message(&L::Zpl, 1, 150.0, 203).is_none());
+        assert!(capture_surface_message(&L::Pdf, 500, 150.0, 203).is_none());
     }
 
     #[test]

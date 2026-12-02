@@ -85,6 +85,11 @@ pub struct PeerRenderRequest {
     pub orientation: String,
     pub language: String,
     pub dpi: u32,
+    /// How the provider turns the page into 1-bit dots for a command
+    /// language. Optional on the wire so an older consumer that omits it
+    /// still gets the original threshold conversion; ignored for `pdf`.
+    #[serde(default)]
+    pub binarization: crate::render::raster::Binarization,
 }
 
 /// The render stage's output, base64 so the whole round-trip stays JSON.
@@ -639,10 +644,14 @@ pub async fn peer_render(
             // set on the requesting device is not knowable here: the
             // encoder default (2 mm) applies, and so do the default TSPL
             // tuning (no darkness or speed commands) and the default
-            // ESC/POS band height.
+            // ESC/POS band height. The 1-bit conversion is the exception:
+            // the requesting device sends its printer's setting along, so
+            // a printer set to dither does not get threshold output just
+            // because a peer rendered the job.
             None,
             &crate::transport::label_langs::tspl::TsplTuning::default(),
             &crate::transport::escpos::EscPosTuning::default(),
+            &req.binarization,
         ),
     )
     .await;
@@ -686,7 +695,46 @@ mod render_share_tests {
             orientation: "portrait".into(),
             language: "pdf".into(),
             dpi: 203,
+            binarization: Default::default(),
         }
+    }
+
+    #[test]
+    fn binarization_is_optional_and_defaults_to_threshold() {
+        let body = serde_json::json!({
+            "protocol": PROTOCOL_VERSION,
+            "html": "<html></html>",
+            "paper_w_mm": 100.0,
+            "paper_h_mm": 150.0,
+            "orientation": "portrait",
+            "language": "zpl",
+            "dpi": 203,
+        });
+        let parsed: PeerRenderRequest = serde_json::from_value(body).expect("old-shape request");
+        assert_eq!(
+            parsed.binarization,
+            crate::render::raster::Binarization::default()
+        );
+    }
+
+    #[test]
+    fn binarization_round_trips_from_the_consumer_shape() {
+        let body = serde_json::json!({
+            "protocol": PROTOCOL_VERSION,
+            "html": "<html></html>",
+            "paper_w_mm": 100.0,
+            "paper_h_mm": 150.0,
+            "orientation": "portrait",
+            "language": "zpl",
+            "dpi": 203,
+            "binarization": { "mode": "dither", "threshold": 90 },
+        });
+        let parsed: PeerRenderRequest = serde_json::from_value(body).expect("new-shape request");
+        assert_eq!(
+            parsed.binarization.mode,
+            crate::render::raster::BinarizationMode::Dither
+        );
+        assert_eq!(parsed.binarization.threshold, 90);
     }
 
     #[test]

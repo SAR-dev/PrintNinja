@@ -24,7 +24,9 @@
 //! timeout.
 
 use crate::transport::bluetooth_addr::{self, BluetoothTarget, Mac};
-use crate::transport::{send_timeout, status, PrinterInfo, PrinterTransport, RenderedJob};
+use crate::transport::{
+    payload_send_allowance, send_timeout, status, PrinterInfo, PrinterTransport, RenderedJob,
+};
 use async_trait::async_trait;
 use std::io;
 use std::os::unix::io::RawFd;
@@ -157,7 +159,7 @@ impl LinuxBluetoothPrinter {
         }
         let outcome = (|| {
             self.precheck(fd, &job)?;
-            let base = send_timeout(SEND_TIMEOUT);
+            let base = send_timeout(SEND_TIMEOUT) + payload_send_allowance(job.data.len());
             // A paced raw console send pays for the pauses it asked for;
             // the deadline gets room for them instead of mistaking
             // patience for a stall. Ordinary jobs take the base budget.

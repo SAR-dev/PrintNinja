@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { computePrintLayout, type Margins } from "@/lib/render/printLayout";
 import {
   MAX_PAGES_PER_DESIGN,
@@ -8,6 +8,7 @@ import {
 import { useDesignPageCounts } from "@/lib/hooks/useDesignPageCounts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTranslation } from "react-i18next";
+import type { Binarization } from "@/lib/render/thermalPreview";
 
 /** Space around the sheets inside the scroll area (Tailwind p-4, both sides). */
 const PAD_X = 32;
@@ -30,6 +31,13 @@ interface Props {
   margins: Margins;
   fitMode: string;
   grayscale?: boolean;
+  /**
+   * The 1-bit conversion of the selected thermal printer. Set, it replaces
+   * `grayscale`: a threshold is drawn exactly (a pixel darker than the
+   * threshold is black, as in the Rust conversion); dithering can only be
+   * approximated, so it is shown in gray.
+   */
+  binarization?: Binarization | null;
   /** Accessible name of the first sheet; later sheets get their number. */
   title: string;
 }
@@ -50,8 +58,10 @@ export function PrintPreview({
   margins,
   fitMode,
   grayscale = false,
+  binarization = null,
   title,
 }: Props) {
+  const filterId = `pn1bit${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const hostRef = useRef<HTMLDivElement>(null);
   const [hostWidth, setHostWidth] = useState(0);
 
@@ -148,8 +158,12 @@ export function PrintPreview({
       data-testid="print-preview"
       data-fit-mode={fitMode}
       data-scale={layout.scale.toFixed(4)}
+      data-binarization={binarization?.mode}
       className="flex flex-col items-center gap-4"
     >
+      {binarization?.mode === "threshold" ? (
+        <OneBitFilter id={filterId} threshold={binarization.threshold} />
+      ) : null}
       {sheets.map((sheet, i) => (
         <div
           key={i}
@@ -165,7 +179,12 @@ export function PrintPreview({
               height: paperHpx,
               transform: `scale(${display})`,
               transformOrigin: "top left",
-              filter: grayscale ? "grayscale(1)" : undefined,
+              filter:
+                binarization?.mode === "threshold"
+                  ? `url("#${filterId}")`
+                  : binarization || grayscale
+                    ? "grayscale(1)"
+                    : undefined,
             }}
           >
             {/* The printable area: paper minus margins. Anything the fit mode
@@ -206,5 +225,42 @@ export function PrintPreview({
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * An SVG filter that turns what is drawn through it black and white the way
+ * the printer's threshold does: luminance with the Rust weights, then black
+ * below `threshold` and white at or above it. The 256-entry table makes the
+ * split exact.
+ */
+function OneBitFilter({ id, threshold }: { id: string; threshold: number }) {
+  const table = useMemo(
+    () =>
+      Array.from({ length: 256 }, (_, i) => (i < threshold ? "0" : "1")).join(
+        " ",
+      ),
+    [threshold],
+  );
+  return (
+    <svg
+      width="0"
+      height="0"
+      aria-hidden="true"
+      focusable="false"
+      className="absolute"
+    >
+      <filter id={id} colorInterpolationFilters="sRGB">
+        <feColorMatrix
+          type="matrix"
+          values="0.299 0.587 0.114 0 0 0.299 0.587 0.114 0 0 0.299 0.587 0.114 0 0 0 0 0 1 0"
+        />
+        <feComponentTransfer data-testid="one-bit-table">
+          <feFuncR type="discrete" tableValues={table} />
+          <feFuncG type="discrete" tableValues={table} />
+          <feFuncB type="discrete" tableValues={table} />
+        </feComponentTransfer>
+      </filter>
+    </svg>
   );
 }

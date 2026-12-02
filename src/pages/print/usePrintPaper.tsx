@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { agent } from "@/lib/agent/commands";
 import { describeError } from "@/lib/errors";
@@ -10,6 +10,13 @@ import type { PrintState } from "./types";
 import type { TemplateListRow } from "@/lib/templates/listTemplates";
 import type { PrintPagePrinter } from "@/lib/hooks/useSystemPrinters";
 import { prefsKey, savePaperWidthDismissed } from "@/lib/printPrefs";
+import {
+  DEFAULT_DPI,
+  MIN_TEXT_DOTS,
+  analyzeReadability,
+  maxSheetsPerJob,
+  readBinarization,
+} from "@/lib/render/thermalPreview";
 
 /** Fit mode → label key, for the Advanced fold's header summary. */
 const FIT_MODE_LABELS = {
@@ -213,12 +220,11 @@ export function usePrintPaper({
     setPaperPromptDismissed(next);
     void savePaperWidthDismissed(next).catch(() => {});
   };
-  // Item 49 (frontend mitigation): a command-language printer (ESC/POS,
-  // ZPL, TSPL, CPCL, raster) rasterizes a single paper-height bitmap and
-  // sends it once, so a job that spans more than one sheet is cut off after
-  // the first. The preview knows the record count and the sheet count, so
-  // warn before that surprise reaches paper. The real multi-sheet output is
-  // backend work.
+  // A command-language printer (ESC/POS, ZPL, TSPL, CPCL) prints every sheet
+  // of a document as its own label or receipt segment. What it cannot do is
+  // take more sheets than one job allows, so warn before the job is refused.
+  // The count here is a lower bound: the backend learns the real one only
+  // after the browser has paginated the document.
   const commandLanguage =
     !viaPc &&
     selectedPrinter != null &&
@@ -237,12 +243,55 @@ export function usePrintPaper({
       left: store.marginLeft,
     },
   );
-  const thermalTruncates =
-    commandLanguage &&
-    (store.records > 1 ||
-      previewPages.length > 1 ||
-      sheetLayout.placements.length > 1);
-  const thermalWarning = thermalTruncates ? t("print.thermal_truncate") : "";
+  const printerDpi =
+    selectedPrinter?.dpi != null && selectedPrinter.dpi > 0
+      ? selectedPrinter.dpi
+      : DEFAULT_DPI;
+  const binarization = useMemo(
+    () => readBinarization(selectedPrinter?.default_settings_json),
+    [selectedPrinter?.default_settings_json],
+  );
+  const estimatedSheets =
+    Math.max(store.records, previewPages.length) *
+    sheetLayout.placements.length;
+  const sheetLimit = maxSheetsPerJob(previewPaperH, printerDpi);
+  const thermalWarning =
+    commandLanguage && estimatedSheets > sheetLimit
+      ? t("print.thermal_sheet_limit", {
+          sheets: estimatedSheets,
+          max: sheetLimit,
+        })
+      : "";
+
+  // What the 1-bit conversion will do to the design. Only the first page is
+  // read: every record shares one template, so its styles are the same.
+  const firstPage = previewPages[0];
+  const readabilityWarning = useMemo(() => {
+    if (!commandLanguage || !firstPage) return "";
+    const r = analyzeReadability(firstPage, printerDpi, binarization);
+    const parts: string[] = [];
+    if (r.smallText) {
+      parts.push(
+        t("print.readability_small", {
+          px: r.smallText.px,
+          dots: r.smallText.dots,
+          dpi: printerDpi,
+          min: MIN_TEXT_DOTS,
+        }),
+      );
+    }
+    if (r.faintColors.length > 0) {
+      parts.push(
+        t("print.readability_faint", {
+          colors: r.faintColors
+            .slice(0, 3)
+            .map((c) => c.color)
+            .join(", "),
+        }),
+      );
+    }
+    return parts.join(" ");
+  }, [commandLanguage, firstPage, printerDpi, binarization, t]);
 
   // One element for both layouts: the mismatch warning wins over the
   // "missing" prompt (they never both apply: one needs a saved width).
@@ -288,6 +337,10 @@ export function usePrintPaper({
     printerPaperWidth,
     paperNotice,
     thermalWarning,
+    readabilityWarning,
+    // Set only for a command-language printer: the preview then shows the
+    // design as the head will draw it.
+    previewBinarization: commandLanguage ? binarization : null,
     savePrinterPaperWidth,
   };
 }

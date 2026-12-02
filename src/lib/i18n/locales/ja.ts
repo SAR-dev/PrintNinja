@@ -496,6 +496,10 @@ const ja: Translation = {
     pack_shippingLabel_desc: "4×6 ラベル — 差出人・宛先とバーコード",
     pack_kitchenTicket_name: "キッチン伝票",
     pack_kitchenTicket_desc: "80mm キッチン伝票 — 修飾と備考付き",
+    pack_label40x30_name: "商品ラベル 40×30",
+    pack_label40x30_desc: "40×30mm サーマルラベル — 価格とバーコード付き",
+    pack_receipt58_name: "レシート 58mm",
+    pack_receipt58_desc: "58mm サーマルプリンター向けのコンパクトなレシート",
     pack_blank_name: "白紙",
     pack_blank_desc: "メッセージ1件の最小テンプレート",
     pack_size: "{{w}} × {{h}} mm",
@@ -631,8 +635,15 @@ const ja: Translation = {
     // コマンド言語プリンター（ESC/POS・ZPL・TSPL・CPCL・raster）は
     // 用紙1枚分のビットマップしか描画しないため、複数ページのジョブは
     // 先頭ページのみ印刷されます。ここはプレビュー側の緩和策です。
-    thermal_truncate:
-      "このプリンターは1回につき1ページ印刷するため、複数ページのジョブでは最初のページのみ印刷されます。",
+    thermal_sheet_limit:
+      "このジョブは少なくとも {{sheets}} 枚ありますが、このラベルサイズでは1ジョブ {{max}} 枚までです。一度に印刷するレコード数を減らさないと拒否されます。",
+    readability_small:
+      "一部の文字が {{px}} px ({{dpi}} dpi で {{dots}} ドット) しかなく、印刷でつぶれる可能性があります。{{min}} ドット以上にしてください。",
+    readability_faint:
+      "薄い文字 ({{colors}}) は、このプリンターの閾値では白く抜けて印刷されます。濃い色にするか、プリンターの閾値を下げてください。",
+    preview_one_bit: "プリンターの描画どおり (白黒) に表示しています。",
+    preview_one_bit_dither:
+      "グレーで表示しています。このプリンターはディザ処理のため、階調はドットで印刷されます。",
     preview_unavailable: "プレビューを表示できません: {{error}}",
     // ラベル（scene）トラック：プレビューは保存済みのラベルプリンタで
     // ジョブを準備し、1ビットのシートを描画する。プリンタの候補は保存済みの
@@ -688,6 +699,12 @@ const ja: Translation = {
     escpos_band_rows: "ESC/POS画像バンドの高さ (行)",
     escpos_band_rows_hint:
       "ESC/POS専用: 1回のラスターコマンドで送る画像の行数。空欄なら組み込み既定値 (256) が使われます。テストページが画像ではなく数文字しか印刷されない場合は、64 または 24 をお試しください。",
+    binarization_mode: "画像変換",
+    binarization_threshold_mode: "閾値 (文字をくっきり)",
+    binarization_dither_mode: "ディザ (写真向け)",
+    binarization_threshold: "閾値",
+    binarization_threshold_hint:
+      "コマンド言語 (熱転写) 印刷に適用されます。閾値モードではこの値より暗いグレーをドットにします。ディザモードではグレーをドットパターンに展開します。PDFプリンターには無視されます。",
     label_model: "ラベルモデル",
     label_model_auto: "自動（言語の既定値）",
     label_model_hint:
@@ -862,6 +879,8 @@ const ja: Translation = {
     err_escpos_band_int: "画像バンドの高さは整数で入力してください",
     err_escpos_band_min: "画像バンドの高さは8以上にしてください",
     err_escpos_band_max: "画像バンドの高さは2303以下にしてください",
+    err_binarization_mode: "画像変換はしきい値またはディザを選んでください",
+    err_binarization_threshold: "しきい値は0〜255の整数で入力してください",
     err_invalid: "プリンターの設定が正しくありません",
     lang_pdf: "PDF",
     lang_escpos: "ESC/POS（レシート）",

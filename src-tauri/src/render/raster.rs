@@ -6,6 +6,75 @@ pub struct RasterImage {
     pub dots: Vec<u8>, // 1 bit per pixel, packed into bytes (8 pixels per byte)
 }
 
+/// How a greyscale screenshot becomes printer dots. The default reproduces
+/// the original fixed-threshold conversion exactly, so stored printers and
+/// existing output are unchanged until someone picks a different setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Binarization {
+    pub mode: BinarizationMode,
+    pub threshold: u8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BinarizationMode {
+    Threshold,
+    Dither,
+}
+
+/// Tallest screenshot surface any capture path will ask a browser or
+/// WebView for. Taller viewports give blank or partial PNGs, so every path
+/// (one-shot Edge/Chromium, persistent CDP, Android) refuses above it.
+/// The Android plugin mirrors this value in `MAX_CAPTURE_HEIGHT_PX`.
+pub const MAX_CAPTURE_HEIGHT_PX: usize = 16_000;
+
+/// How many sheets of `sheet_h_px` dots fit in one capture. This, not the
+/// 200-sheet job cap, is the limit that bites on tall labels: a 100 x 150 mm
+/// label at 203 dpi is about 1,200 px, so about 13 sheets.
+pub fn max_sheets_for_capture(sheet_h_px: usize) -> usize {
+    MAX_CAPTURE_HEIGHT_PX / sheet_h_px.max(1)
+}
+
+/// The refusal for a job whose sheets do not fit one capture. It names the
+/// per-job sheet count for this label size so the person knows how far to
+/// split the job.
+pub fn capture_limit_message(sheets: usize, sheet_h_px: usize) -> String {
+    let capture_h = sheet_h_px.saturating_mul(sheets);
+    format!(
+        "job needs {capture_h} px of screenshot surface (limit {MAX_CAPTURE_HEIGHT_PX} px); \
+         this label size fits {} sheets per job, so print fewer sheets at a time",
+        max_sheets_for_capture(sheet_h_px)
+    )
+}
+
+impl Default for Binarization {
+    fn default() -> Self {
+        Self {
+            mode: BinarizationMode::Threshold,
+            threshold: 128,
+        }
+    }
+}
+
+impl Binarization {
+    /// Read `{"binarization":{"mode":"…","threshold":N}}` from a printer's
+    /// `default_settings_json`. Unknown or malformed values fall back to the
+    /// original conversion instead of failing a print.
+    pub fn from_settings_json(raw: Option<&str>) -> Self {
+        let Some(raw) = raw else {
+            return Self::default();
+        };
+        let Ok(root) = serde_json::from_str::<serde_json::Value>(raw) else {
+            return Self::default();
+        };
+        let Some(value) = root.get("binarization") else {
+            return Self::default();
+        };
+        serde_json::from_value::<Self>(value.clone()).unwrap_or_default()
+    }
+}
+
 impl RasterImage {
     pub fn new(width: usize, height: usize) -> Self {
         let bytes_per_row = width.div_ceil(8);
@@ -190,6 +259,51 @@ pub fn raster_width_dots(
 mod tests {
     use super::*;
     use crate::transport::PrinterLanguage;
+
+    #[test]
+    fn capture_limit_follows_the_sheet_height() {
+        // 100 x 150 mm at 203 dpi.
+        let h = dots_for_mm(150.0, 203);
+        assert_eq!(max_sheets_for_capture(h), 13);
+        // 40 x 30 mm at 203 dpi.
+        assert_eq!(max_sheets_for_capture(240), 66);
+        // A sheet taller than the surface fits zero; never divide by zero.
+        assert_eq!(max_sheets_for_capture(MAX_CAPTURE_HEIGHT_PX + 1), 0);
+        assert_eq!(max_sheets_for_capture(0), MAX_CAPTURE_HEIGHT_PX);
+    }
+
+    #[test]
+    fn capture_limit_message_names_the_fit() {
+        let msg = capture_limit_message(14, 1200);
+        assert!(msg.contains("16800 px"), "{msg}");
+        assert!(msg.contains("fits 13 sheets"), "{msg}");
+        assert!(msg.contains("print fewer sheets"), "{msg}");
+    }
+
+    #[test]
+    fn binarization_defaults_to_the_original_threshold() {
+        assert_eq!(
+            Binarization::from_settings_json(None),
+            Binarization::default()
+        );
+        assert_eq!(
+            Binarization::from_settings_json(Some("{}")),
+            Binarization::default()
+        );
+        assert_eq!(
+            Binarization::from_settings_json(Some(r#"{"binarization":{"bad":1}}"#)),
+            Binarization::default()
+        );
+    }
+
+    #[test]
+    fn binarization_is_read_from_printer_settings() {
+        let b = Binarization::from_settings_json(Some(
+            r#"{"tspl":{"density":5},"binarization":{"mode":"dither","threshold":90}}"#,
+        ));
+        assert_eq!(b.mode, BinarizationMode::Dither);
+        assert_eq!(b.threshold, 90);
+    }
 
     /// Receipt heads are narrower than millimetres x dpi: 58 mm -> 384
     /// dots, 80 mm -> 576. Labels and other dpi keep the geometric width.

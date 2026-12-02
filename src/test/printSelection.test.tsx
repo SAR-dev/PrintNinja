@@ -172,7 +172,8 @@ describe("changing the template or printer", () => {
     expect(usePrintStore.getState().pageRange).toBe("2-3");
   });
 
-  it("warns when a command-language printer would print a multi-page job", async () => {
+  it("does not warn when a command-language printer gets a multi-page job", async () => {
+    // Every sheet prints as its own label, so two records are fine.
     h.printers = [
       {
         id: "saved:1",
@@ -185,20 +186,37 @@ describe("changing the template or printer", () => {
     renderPage();
     await screen.findByRole("button", { name: /^Print$/ });
     await pickPrinter("Thermal 80");
-    expect(
-      await screen.findByTestId("thermal-truncate-warning"),
-    ).toBeInTheDocument();
+    expect(screen.queryByTestId("thermal-sheets-warning")).toBeNull();
   });
 
-  it("does not warn for a PDF printer even with multiple pages", async () => {
+  it("warns when a job has more sheets than one job can carry", async () => {
+    h.printers = [
+      {
+        id: "saved:1",
+        name: "Thermal 80",
+        paper_width_mm: 72,
+        language: "escpos",
+      },
+    ];
+    // 500 records is above the 200-sheet cap on any sheet height.
+    usePrintStore.setState({ records: 500 });
+    renderPage();
+    await screen.findByRole("button", { name: /^Print$/ });
+    await pickPrinter("Thermal 80");
+    expect(
+      await screen.findByTestId("thermal-sheets-warning"),
+    ).toHaveTextContent(/at least 500 sheets/);
+  });
+
+  it("does not warn for a PDF printer even with many pages", async () => {
     h.printers = [
       { id: "saved:1", name: "Laser", paper_width_mm: null, language: "pdf" },
     ];
-    usePrintStore.setState({ records: 3 });
+    usePrintStore.setState({ records: 500 });
     renderPage();
     await screen.findByRole("button", { name: /^Print$/ });
     await pickPrinter("Laser");
-    expect(screen.queryByTestId("thermal-truncate-warning")).toBeNull();
+    expect(screen.queryByTestId("thermal-sheets-warning")).toBeNull();
   });
 
   it("does not carry one printer's paper to a printer with no memory", async () => {

@@ -182,6 +182,18 @@ export interface AgentCommands {
     { id: number; tuning?: { bandRows?: number } | null },
     null,
   ];
+  /**
+   * 1-bit conversion for command-language prints, stored under the row's
+   * `binarization` settings key. `null` clears it (threshold at 128, the
+   * original behavior). `dither` ignores `threshold`.
+   */
+  set_printer_binarization: [
+    {
+      id: number;
+      binarization: { mode: "threshold" | "dither"; threshold: number } | null;
+    },
+    null,
+  ];
   test_printer: [{ id: number; kind?: "page" | "text" }, null];
   /**
    * Raw console (developer tools): send the given bytes to the printer on

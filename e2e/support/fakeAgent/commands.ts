@@ -852,6 +852,11 @@ const acknowledgedStubs: string[] = [
   // and read back by the Android print path; the e2e browser never sends a
   // Bluetooth job, so the fake agent only acknowledges it.
   "set_printer_bluetooth_delivery",
+  // 1-bit conversion (threshold or dither) is stored under the `binarization`
+  // key of the row's settings JSON by Rust. The printer form calls it after
+  // every save, but the fake library keeps no per-row settings JSON, so the
+  // fake agent only acknowledges it.
+  "set_printer_binarization",
   // mDNS discovery is implemented above
 ];
 

@@ -1,5 +1,5 @@
-use crate::transport::send_timeout;
 use crate::transport::status;
+use crate::transport::{payload_send_allowance, send_timeout};
 use crate::transport::{PrinterInfo, PrinterLanguage, PrinterTransport, RawSend, RenderedJob};
 use async_trait::async_trait;
 use std::time::{Duration, Instant};
@@ -124,7 +124,7 @@ impl RawTcpPrinter {
             Ok::<(), String>(())
         };
 
-        let deadline = send_timeout(SEND_TIMEOUT);
+        let deadline = send_timeout(SEND_TIMEOUT) + payload_send_allowance(data.len());
         tokio::time::timeout(deadline, send).await.map_err(|_| {
             format!(
                 "{at} stopped responding after {}s — check for a paper jam or out-of-paper, or that it is still connected",
@@ -181,6 +181,7 @@ impl RawTcpPrinter {
         // pauses are legitimate wall time — plus the usual allowance for a
         // write that stops being accepted.
         let deadline = send_timeout(SEND_TIMEOUT)
+            + payload_send_allowance(data.len())
             + Duration::from_millis(
                 (writes as u64).saturating_sub(1) * delivery.chunk_pause_ms as u64,
             );
