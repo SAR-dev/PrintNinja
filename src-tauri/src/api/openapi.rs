@@ -262,7 +262,16 @@ impl Default for OpenApiSpec {
                                             "paper_h_mm": { "type": "number" },
                                             "orientation": { "type": "string", "enum": ["portrait", "landscape"] },
                                             "language": { "type": "string", "enum": ["pdf", "escpos", "tspl", "zpl", "cpcl", "raster"] },
-                                            "dpi": { "type": "integer", "minimum": 1, "maximum": 1200 }
+                                            "dpi": { "type": "integer", "minimum": 1, "maximum": 1200 },
+                                            "binarization": {
+                                                "type": "object",
+                                                "description": "Optional 1-bit conversion for command languages (ignored for pdf). Defaults to a 128 threshold, the original behavior.",
+                                                "required": ["mode", "threshold"],
+                                                "properties": {
+                                                    "mode": { "type": "string", "enum": ["threshold", "dither"] },
+                                                    "threshold": { "type": "integer", "minimum": 0, "maximum": 255 }
+                                                }
+                                            }
                                         }
                                     }
                                 }

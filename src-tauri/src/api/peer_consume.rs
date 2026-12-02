@@ -128,6 +128,10 @@ pub struct PeerRenderArgs {
     pub orientation: String,
     pub language: String,
     pub dpi: u32,
+    /// Optional 1-bit conversion for the peer; the printer default when
+    /// omitted.
+    #[serde(default)]
+    pub binarization: Option<crate::render::raster::Binarization>,
 }
 
 /// One paired provider, as stored in the `render_pairs` setting (JSON
@@ -177,6 +181,25 @@ pub struct PeerRenderJob {
     pub orientation: String,
     pub language: String,
     pub dpi: u32,
+    /// The requesting printer's 1-bit conversion, forwarded so the peer's
+    /// raster matches what a local render would have produced.
+    pub binarization: crate::render::raster::Binarization,
+}
+
+/// The JSON body of `POST /v1/render`: one place builds it, so the wire
+/// shape and the provider's `PeerRenderRequest` can be tested against each
+/// other.
+fn render_body(job: &PeerRenderJob) -> serde_json::Value {
+    serde_json::json!({
+        "protocol": super::render_share::PROTOCOL_VERSION,
+        "html": job.html,
+        "paper_w_mm": job.paper_w_mm,
+        "paper_h_mm": job.paper_h_mm,
+        "orientation": job.orientation,
+        "language": job.language,
+        "dpi": job.dpi,
+        "binarization": job.binarization,
+    })
 }
 
 /// A successful offload: the bytes to send, who rendered them (for the
@@ -934,15 +957,7 @@ async fn render_attempt(
 ) -> Result<PeerOutcome, String> {
     let host = pair_host(pair).map_err(|e| format!("{}: {e}", pair.name))?;
     let base = pair_base(pair)?;
-    let body = serde_json::json!({
-        "protocol": super::render_share::PROTOCOL_VERSION,
-        "html": job.html,
-        "paper_w_mm": job.paper_w_mm,
-        "paper_h_mm": job.paper_h_mm,
-        "orientation": job.orientation,
-        "language": job.language,
-        "dpi": job.dpi,
-    });
+    let body = render_body(job);
     let started = std::time::Instant::now();
     let res = timeout(
         Duration::from_secs(PEER_RENDER_TIMEOUT_SECS),
@@ -1191,9 +1206,34 @@ mod peer_consume_tests {
                 orientation: "portrait".into(),
                 language: "pdf".into(),
                 dpi: 203,
+                binarization: Default::default(),
             },
         ));
         assert!(out.is_none());
+    }
+
+    #[test]
+    fn the_request_body_carries_the_printers_binarization() {
+        use crate::render::raster::{Binarization, BinarizationMode};
+        let job = PeerRenderJob {
+            html: "<html></html>".into(),
+            paper_w_mm: 100.0,
+            paper_h_mm: 150.0,
+            orientation: "portrait".into(),
+            language: "zpl".into(),
+            dpi: 203,
+            binarization: Binarization {
+                mode: BinarizationMode::Dither,
+                threshold: 90,
+            },
+        };
+        let body = render_body(&job);
+        assert_eq!(body["binarization"]["mode"], "dither");
+        assert_eq!(body["binarization"]["threshold"], 90);
+        // What the consumer writes, the provider must read back unchanged.
+        let parsed: crate::api::render_share::PeerRenderRequest =
+            serde_json::from_value(body).expect("provider parses the consumer body");
+        assert_eq!(parsed.binarization, job.binarization);
     }
 
     #[test]

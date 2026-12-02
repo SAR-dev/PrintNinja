@@ -718,6 +718,8 @@ export interface PeerRenderArgs {
   orientation: string;
   language: string;
   dpi: number;
+  /** 1-bit conversion for command languages; the threshold default when omitted. */
+  binarization?: { mode: "threshold" | "dither"; threshold: number };
 }
 
 /** One bought render (mirrors the provider's response shape). */

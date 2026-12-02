@@ -235,6 +235,7 @@ fn job() -> PeerRenderJob {
         orientation: "portrait".into(),
         language: "pdf".into(),
         dpi: 203,
+        binarization: Default::default(),
     }
 }
 
