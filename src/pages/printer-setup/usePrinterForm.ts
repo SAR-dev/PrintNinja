@@ -278,7 +278,8 @@ export function usePrinterForm(
       bt_chunk_pause_ms: pace.pauseMs,
       escpos_band_rows: escposBandRowsFromRow(p.default_settings_json),
       binarization_mode: binarizationFromRow(p.default_settings_json).mode,
-      binarization_threshold: binarizationFromRow(p.default_settings_json).threshold,
+      binarization_threshold: binarizationFromRow(p.default_settings_json)
+        .threshold,
       // null (no pick) reads as "" — the language-based default.
       label_profile: p.label_profile ?? "",
       username: p.username ?? "",

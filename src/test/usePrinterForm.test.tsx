@@ -75,6 +75,8 @@ const btForm = (over: Partial<LoosePrinterForm> = {}): LoosePrinterForm => ({
   bt_chunk_bytes: "",
   bt_chunk_pause_ms: "",
   escpos_band_rows: "",
+  binarization_mode: "threshold",
+  binarization_threshold: "",
   username: "",
   password: "",
   skip_tls_verification: false,

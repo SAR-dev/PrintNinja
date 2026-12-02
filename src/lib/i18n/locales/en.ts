@@ -851,6 +851,9 @@ const en = {
     err_escpos_band_int: "Image band height must be a whole number",
     err_escpos_band_min: "Image band height must be at least 8",
     err_escpos_band_max: "Image band height must be at most 2303",
+    err_binarization_mode: "Image conversion must be threshold or dither",
+    err_binarization_threshold:
+      "Threshold must be a whole number from 0 to 255",
     err_invalid: "Invalid printer",
     lang_pdf: "PDF",
     lang_escpos: "ESC/POS (receipt)",

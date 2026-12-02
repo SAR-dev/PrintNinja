@@ -24,7 +24,9 @@
 //! timeout.
 
 use crate::transport::bluetooth_addr::{self, BluetoothTarget, Mac};
-use crate::transport::{payload_send_allowance, send_timeout, status, PrinterInfo, PrinterTransport, RenderedJob};
+use crate::transport::{
+    payload_send_allowance, send_timeout, status, PrinterInfo, PrinterTransport, RenderedJob,
+};
 use async_trait::async_trait;
 use std::io;
 use std::os::unix::io::RawFd;

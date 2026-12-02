@@ -868,6 +868,8 @@ const ja: Translation = {
     err_escpos_band_int: "画像バンドの高さは整数で入力してください",
     err_escpos_band_min: "画像バンドの高さは8以上にしてください",
     err_escpos_band_max: "画像バンドの高さは2303以下にしてください",
+    err_binarization_mode: "画像変換はしきい値またはディザを選んでください",
+    err_binarization_threshold: "しきい値は0〜255の整数で入力してください",
     err_invalid: "プリンターの設定が正しくありません",
     lang_pdf: "PDF",
     lang_escpos: "ESC/POS（レシート）",

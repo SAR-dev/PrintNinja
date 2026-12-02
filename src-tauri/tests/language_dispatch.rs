@@ -388,7 +388,11 @@ async fn command_jobs_print_every_sheet_when_the_browser_paginates() {
     let res = run_print_with(&cache, &db, &queue, print_request("Thermal"), &renderer)
         .await
         .expect("pipeline");
-    assert!(res.success, "the overflow must print, not truncate: {:?}", res.error);
+    assert!(
+        res.success,
+        "the overflow must print, not truncate: {:?}",
+        res.error
+    );
     assert!(seen.lock().unwrap().is_some(), "the render must have run");
     let bytes = capture.await.expect("capture task");
     let frames = bytes
@@ -467,7 +471,11 @@ async fn rasterize_sheets_default_wraps_rasterize() {
         .rasterize_sheets("<html></html>", 16, 8, &Default::default())
         .await
         .expect("default wraps rasterize");
-    assert_eq!(rasters.len(), 1, "the default can only ever return one bitmap");
+    assert_eq!(
+        rasters.len(),
+        1,
+        "the default can only ever return one bitmap"
+    );
     assert_eq!(rasters[0].dots, test_raster().dots);
     assert_eq!((rasters[0].width, rasters[0].height), (16, 8));
     // The observed count is passed through, so the pipeline's

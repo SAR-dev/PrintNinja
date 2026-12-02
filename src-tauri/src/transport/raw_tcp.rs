@@ -1,5 +1,5 @@
-use crate::transport::{payload_send_allowance, send_timeout};
 use crate::transport::status;
+use crate::transport::{payload_send_allowance, send_timeout};
 use crate::transport::{PrinterInfo, PrinterLanguage, PrinterTransport, RawSend, RenderedJob};
 use async_trait::async_trait;
 use std::time::{Duration, Instant};

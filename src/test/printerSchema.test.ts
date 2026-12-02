@@ -20,12 +20,48 @@ const base = {
   bt_chunk_bytes: "",
   bt_chunk_pause_ms: "",
   escpos_band_rows: "",
+  binarization_mode: "threshold",
+  binarization_threshold: "",
   username: "",
   password: "",
   skip_tls_verification: false,
   via_driver: false,
   label_profile: "",
 };
+
+describe("binarization fields", () => {
+  it("accepts both modes and a blank or in-range threshold", () => {
+    for (const [mode, threshold] of [
+      ["threshold", ""],
+      ["threshold", "0"],
+      ["threshold", "255"],
+      ["dither", " 90 "],
+    ] as const) {
+      const r = validatePrinterForm({
+        ...base,
+        binarization_mode: mode,
+        binarization_threshold: threshold,
+      });
+      expect(r.ok, `${mode}/${threshold}`).toBe(true);
+      if (r.ok) expect(r.req.binarization_threshold).toBe(threshold.trim());
+    }
+  });
+
+  it("rejects an unknown mode and a threshold a u8 cannot hold", () => {
+    expect(
+      validatePrinterForm({ ...base, binarization_mode: "halftone" }),
+    ).toEqual({ ok: false, messageKey: "printers.err_binarization_mode" });
+    for (const bad of ["256", "-1", "12.5", "abc", "1e2"]) {
+      expect(
+        validatePrinterForm({ ...base, binarization_threshold: bad }),
+        bad,
+      ).toEqual({
+        ok: false,
+        messageKey: "printers.err_binarization_threshold",
+      });
+    }
+  });
+});
 
 describe("validatePrinterForm", () => {
   it("accepts a valid form and trims strings", () => {

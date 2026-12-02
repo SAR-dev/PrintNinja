@@ -1722,10 +1722,7 @@ async fn run_stages(
     // app no longer ships a PDF rasteriser.
     let tspl_tuning = printer.as_ref().map(|p| p.tspl).unwrap_or_default();
     let escpos_tuning = printer.as_ref().map(|p| p.escpos).unwrap_or_default();
-    let binarization = printer
-        .as_ref()
-        .map(|p| p.binarization)
-        .unwrap_or_default();
+    let binarization = printer.as_ref().map(|p| p.binarization).unwrap_or_default();
     let sheet_refusal = if req.pdf.as_ref().is_some_and(|p| !p.is_empty()) {
         None
     } else {
@@ -3370,11 +3367,9 @@ mod tests {
         assert!(multi_sheet_refusal(&L::Escpos, one).is_none());
         // PDF printers get every sheet as a page.
         assert!(multi_sheet_refusal(&L::Pdf, two).is_none());
-        assert!(
-            multi_sheet_message(&L::Tspl, MAX_SHEETS_PER_JOB as u32 + 1)
-                .unwrap()
-                .contains("limit")
-        );
+        assert!(multi_sheet_message(&L::Tspl, MAX_SHEETS_PER_JOB as u32 + 1)
+            .unwrap()
+            .contains("limit"));
     }
 
     #[test]

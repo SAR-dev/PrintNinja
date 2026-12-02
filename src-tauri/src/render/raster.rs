@@ -282,8 +282,14 @@ mod tests {
 
     #[test]
     fn binarization_defaults_to_the_original_threshold() {
-        assert_eq!(Binarization::from_settings_json(None), Binarization::default());
-        assert_eq!(Binarization::from_settings_json(Some("{}")), Binarization::default());
+        assert_eq!(
+            Binarization::from_settings_json(None),
+            Binarization::default()
+        );
+        assert_eq!(
+            Binarization::from_settings_json(Some("{}")),
+            Binarization::default()
+        );
         assert_eq!(
             Binarization::from_settings_json(Some(r#"{"binarization":{"bad":1}}"#)),
             Binarization::default()
