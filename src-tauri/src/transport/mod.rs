@@ -414,7 +414,15 @@ const SEND_ALLOWANCE_BYTES_PER_SEC: usize = 32 * 1024;
 /// head takes to print the earlier labels. A flat 30 s would then report a
 /// healthy printer as stopped. Payloads up to 512 KiB (every single-sheet
 /// job) get no extra time, so existing behavior is unchanged.
+///
+/// [`SEND_TIMEOUT_ENV`] is an exact-deadline seam (the stalled-printer tests
+/// set it to 2 s), so when it is present the allowance is skipped. Otherwise
+/// those tests' deliberately huge payload would earn hours of extra time and
+/// the timeout they exist to prove would never fire.
 pub(crate) fn payload_send_allowance(len: usize) -> Duration {
+    if std::env::var_os(SEND_TIMEOUT_ENV).is_some() {
+        return Duration::ZERO;
+    }
     Duration::from_secs(
         (len.saturating_sub(SEND_ALLOWANCE_FREE_BYTES) / SEND_ALLOWANCE_BYTES_PER_SEC) as u64,
     )
