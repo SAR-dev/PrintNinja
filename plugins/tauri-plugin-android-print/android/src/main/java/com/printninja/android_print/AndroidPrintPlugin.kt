@@ -143,7 +143,10 @@ private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWOR
  */
 const val RASTER_RENDER_TIMEOUT_MS = 60_000L
 
-/** Largest WebView bitmap we will allocate for a multi-sheet raster. */
+/**
+ * Largest WebView bitmap we will allocate for a multi-sheet raster. Keep in
+ * step with `MAX_CAPTURE_HEIGHT_PX` in `src-tauri/src/render/raster.rs`.
+ */
 const val MAX_CAPTURE_HEIGHT_PX = 16_000
 
 /**
@@ -231,7 +234,9 @@ fun renderDots(
                                 Result.failure(
                                     Exception(
                                         "job needs ${heightPx * sheets} px of raster surface " +
-                                            "(limit $MAX_CAPTURE_HEIGHT_PX px); print fewer sheets at a time",
+                                            "(limit $MAX_CAPTURE_HEIGHT_PX px); this label size fits " +
+                                            "${MAX_CAPTURE_HEIGHT_PX / maxOf(heightPx, 1)} sheets per job, " +
+                                            "so print fewer sheets at a time",
                                     ),
                                 ),
                             )

@@ -23,6 +23,31 @@ pub enum BinarizationMode {
     Dither,
 }
 
+/// Tallest screenshot surface any capture path will ask a browser or
+/// WebView for. Taller viewports give blank or partial PNGs, so every path
+/// (one-shot Edge/Chromium, persistent CDP, Android) refuses above it.
+/// The Android plugin mirrors this value in `MAX_CAPTURE_HEIGHT_PX`.
+pub const MAX_CAPTURE_HEIGHT_PX: usize = 16_000;
+
+/// How many sheets of `sheet_h_px` dots fit in one capture. This, not the
+/// 200-sheet job cap, is the limit that bites on tall labels: a 100 x 150 mm
+/// label at 203 dpi is about 1,200 px, so about 13 sheets.
+pub fn max_sheets_for_capture(sheet_h_px: usize) -> usize {
+    MAX_CAPTURE_HEIGHT_PX / sheet_h_px.max(1)
+}
+
+/// The refusal for a job whose sheets do not fit one capture. It names the
+/// per-job sheet count for this label size so the person knows how far to
+/// split the job.
+pub fn capture_limit_message(sheets: usize, sheet_h_px: usize) -> String {
+    let capture_h = sheet_h_px.saturating_mul(sheets);
+    format!(
+        "job needs {capture_h} px of screenshot surface (limit {MAX_CAPTURE_HEIGHT_PX} px); \
+         this label size fits {} sheets per job, so print fewer sheets at a time",
+        max_sheets_for_capture(sheet_h_px)
+    )
+}
+
 impl Default for Binarization {
     fn default() -> Self {
         Self {
@@ -234,6 +259,26 @@ pub fn raster_width_dots(
 mod tests {
     use super::*;
     use crate::transport::PrinterLanguage;
+
+    #[test]
+    fn capture_limit_follows_the_sheet_height() {
+        // 100 x 150 mm at 203 dpi.
+        let h = dots_for_mm(150.0, 203);
+        assert_eq!(max_sheets_for_capture(h), 13);
+        // 40 x 30 mm at 203 dpi.
+        assert_eq!(max_sheets_for_capture(240), 66);
+        // A sheet taller than the surface fits zero; never divide by zero.
+        assert_eq!(max_sheets_for_capture(MAX_CAPTURE_HEIGHT_PX + 1), 0);
+        assert_eq!(max_sheets_for_capture(0), MAX_CAPTURE_HEIGHT_PX);
+    }
+
+    #[test]
+    fn capture_limit_message_names_the_fit() {
+        let msg = capture_limit_message(14, 1200);
+        assert!(msg.contains("16800 px"), "{msg}");
+        assert!(msg.contains("fits 13 sheets"), "{msg}");
+        assert!(msg.contains("print fewer sheets"), "{msg}");
+    }
 
     #[test]
     fn binarization_defaults_to_the_original_threshold() {

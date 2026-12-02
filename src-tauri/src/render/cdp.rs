@@ -467,11 +467,14 @@ impl<'a> Page<'a> {
             // A viewport taller than the browser's surface limit produces a
             // blank or partial PNG. Fail loudly instead of sending a job with
             // sheets missing.
-            const MAX_CAPTURE_HEIGHT_PX: u32 = 16_000;
             let capture_h = h_px.saturating_mul(self.sheets);
-            if capture_h > MAX_CAPTURE_HEIGHT_PX {
+            if capture_h as usize > crate::render::raster::MAX_CAPTURE_HEIGHT_PX {
                 bail!(
-                    "job needs {capture_h} px of screenshot surface (limit {MAX_CAPTURE_HEIGHT_PX} px); print fewer sheets at a time"
+                    "{}",
+                    crate::render::raster::capture_limit_message(
+                        self.sheets as usize,
+                        h_px as usize
+                    )
                 );
             }
             set_viewport(self.conn, Some(&self.session), w_px, capture_h).await?;

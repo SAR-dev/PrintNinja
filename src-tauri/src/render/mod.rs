@@ -591,10 +591,10 @@ impl PdfRenderer {
             .await
             .map_err(|e| anyhow!("cannot count sheets for the one-shot render: {e}"))?;
         let capture_h = h_px.saturating_mul(sheets as usize);
-        const MAX_CAPTURE_HEIGHT_PX: usize = 16_000;
-        if capture_h > MAX_CAPTURE_HEIGHT_PX {
+        if capture_h > crate::render::raster::MAX_CAPTURE_HEIGHT_PX {
             anyhow::bail!(
-                "job needs {capture_h} px of screenshot surface (limit {MAX_CAPTURE_HEIGHT_PX} px); print fewer sheets at a time"
+                "{}",
+                crate::render::raster::capture_limit_message(sheets as usize, h_px)
             );
         }
         args.push(format!("--window-size={w_px},{capture_h}"));
@@ -921,10 +921,10 @@ impl PdfRenderer {
             .await
             .map_err(|e| anyhow!("cannot count sheets for the one-shot render: {e}"))?;
         let capture_h = h_px.saturating_mul(sheets as usize);
-        const MAX_CAPTURE_HEIGHT_PX: usize = 16_000;
-        if capture_h > MAX_CAPTURE_HEIGHT_PX {
+        if capture_h > crate::render::raster::MAX_CAPTURE_HEIGHT_PX {
             anyhow::bail!(
-                "job needs {capture_h} px of screenshot surface (limit {MAX_CAPTURE_HEIGHT_PX} px); print fewer sheets at a time"
+                "{}",
+                crate::render::raster::capture_limit_message(sheets as usize, h_px)
             );
         }
         args.push(format!("--window-size={w_px},{capture_h}"));

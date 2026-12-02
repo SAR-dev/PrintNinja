@@ -691,6 +691,11 @@ pub fn validate_page_range(raw: Option<&str>) -> AppResult<()> {
 /// Largest document job a command-language head will be asked to print.
 /// Matches the layout's own cap so a job cannot be built in one place and
 /// rejected in the other.
+///
+/// This is a ceiling, not the usual limit: every capture path is also bound
+/// by [`crate::render::raster::MAX_CAPTURE_HEIGHT_PX`], so a tall label
+/// reaches that first (about 13 sheets at 100 x 150 mm and 203 dpi). See
+/// [`capture_surface_message`].
 pub const MAX_SHEETS_PER_JOB: usize = 200;
 
 /// Refuse only jobs above the sheet cap. Multiple sheets are now printed as
@@ -710,6 +715,25 @@ pub fn multi_sheet_message(
              Split it into smaller jobs."
         )
     })
+}
+
+/// Refuse a multi-sheet command-language job whose sheets cannot fit one
+/// capture surface. Every capture path would refuse it anyway, but only after
+/// launching a browser (or, on a phone, after the PC has been asked), so the
+/// pipeline checks first, with the same message. Single-sheet jobs and PDF
+/// printers are never affected.
+pub fn capture_surface_message(
+    language: &crate::transport::PrinterLanguage,
+    sheets: u32,
+    paper_h_mm: f64,
+    dpi: u32,
+) -> Option<String> {
+    if matches!(language, crate::transport::PrinterLanguage::Pdf) || sheets <= 1 {
+        return None;
+    }
+    let h_px = crate::render::raster::dots_for_mm(paper_h_mm, dpi);
+    (h_px.saturating_mul(sheets as usize) > crate::render::raster::MAX_CAPTURE_HEIGHT_PX)
+        .then(|| crate::render::raster::capture_limit_message(sheets as usize, h_px))
 }
 
 /// Pre-flight half of the sheet cap: count the sheets the layout wrote
@@ -1705,7 +1729,16 @@ async fn run_stages(
     let sheet_refusal = if req.pdf.as_ref().is_some_and(|p| !p.is_empty()) {
         None
     } else {
-        multi_sheet_refusal(&language, &final_html)
+        // The 200-sheet cap reads first, then the capture surface, which is
+        // what a tall label actually runs into.
+        multi_sheet_refusal(&language, &final_html).or_else(|| {
+            capture_surface_message(
+                &language,
+                crate::render::layout::count_static_sheets(&final_html),
+                paper_h_mm,
+                dpi,
+            )
+        })
     };
     let rendered: anyhow::Result<(Vec<u8>, String)> = if let Some(msg) = sheet_refusal {
         Err(anyhow::anyhow!(msg))
@@ -1774,6 +1807,7 @@ async fn run_stages(
                     orientation: orientation.clone(),
                     language: crate::api::peer_consume::language_name(&language).into(),
                     dpi,
+                    binarization,
                 };
                 crate::api::peer_consume::render_best_required(
                     candidates,
@@ -1794,6 +1828,7 @@ async fn run_stages(
                         orientation: orientation.clone(),
                         language: crate::api::peer_consume::language_name(&language).into(),
                         dpi,
+                        binarization,
                     };
                     Ok(crate::api::peer_consume::render_best(candidates, &job).await)
                 }
@@ -3340,6 +3375,21 @@ mod tests {
                 .unwrap()
                 .contains("limit")
         );
+    }
+
+    #[test]
+    fn tall_labels_hit_the_capture_surface_before_the_sheet_cap() {
+        use crate::transport::PrinterLanguage as L;
+        // 100 x 150 mm at 203 dpi: 13 sheets fit, 14 do not.
+        assert!(capture_surface_message(&L::Zpl, 13, 150.0, 203).is_none());
+        let msg = capture_surface_message(&L::Zpl, 14, 150.0, 203).expect("14 sheets refused");
+        assert!(msg.contains("fits 13 sheets"), "{msg}");
+        assert!(msg.contains("print fewer sheets"), "{msg}");
+        // Small labels are nowhere near it.
+        assert!(capture_surface_message(&L::Tspl, 66, 30.0, 203).is_none());
+        // One sheet and PDF printers are never refused here.
+        assert!(capture_surface_message(&L::Zpl, 1, 150.0, 203).is_none());
+        assert!(capture_surface_message(&L::Pdf, 500, 150.0, 203).is_none());
     }
 
     #[test]
