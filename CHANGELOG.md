@@ -7,7 +7,15 @@ and this project adheres to [Calendar Versioning](YYYY.MMDD.patch) — see the c
 
 ## [Unreleased]
 
+### Added
+
+- **A 1-bit preview and readability warnings for thermal printers.** With a command-language printer selected, the Print preview is drawn as the head will print it (a threshold exactly; dither in gray, labelled approximate), and the page warns about text too small to stay open at the printer's dpi and about light grays the threshold turns white.
+- **Two thermal starter packs.** "Product Label 40×30" and "Receipt 58 mm" use solid black type only, so they print as designed after the 1-bit conversion.
+- **The core planner prints HTML documents on thermal media.** A template with `format: html` is no longer refused on label or roll media. On a thermal printer it plans a new `document-raster` path: the browser paginates the document into sheets, each sheet is captured and converted with the printer's binarization, and each becomes its own unit. On a printer that speaks PDF it plans the browser track with the reason recorded.
+
 ### Fixed
+
+- **The Print page no longer says a multi-page job prints only its first page on a thermal printer.** That stopped being true when multi-sheet printing landed. It now warns only when a job has more sheets than one job can carry, with the real per-job figure for the label size.
 
 - **Dither now applies to peer-rendered jobs.** The request to a paired PC carries the printer's binarization (`mode`, `threshold`), and `POST /v1/render` accepts it as an optional field, so a printer set to dither no longer gets threshold output when another device renders. A provider on an older build ignores the field and keeps the threshold default.
 - **Tall multi-sheet jobs are refused up front, with the real limit.** The 16,000 px capture limit is one shared constant, checked before a browser or the PC is involved, and the message names how many sheets of this label size fit.

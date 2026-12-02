@@ -223,4 +223,40 @@ describe("PrintPreview", () => {
       expect(frames).toHaveLength(6);
     });
   });
+
+  describe("1-bit preview", () => {
+    it("draws a threshold exactly: black below it, white from it", async () => {
+      setup({ binarization: { mode: "threshold", threshold: 100 } });
+      await screen.findAllByTestId("print-sheet");
+      const root = screen.getByTestId("print-preview");
+      expect(root).toHaveAttribute("data-binarization", "threshold");
+      const table = screen
+        .getByTestId("one-bit-table")
+        .querySelector("feFuncR")
+        ?.getAttribute("tableValues")
+        ?.split(" ");
+      expect(table).toHaveLength(256);
+      expect(table?.[99]).toBe("0");
+      expect(table?.[100]).toBe("1");
+    });
+
+    it("shows dithering in gray, as it cannot be drawn exactly", async () => {
+      setup({ binarization: { mode: "dither", threshold: 128 } });
+      await screen.findAllByTestId("print-sheet");
+      expect(screen.getByTestId("print-preview")).toHaveAttribute(
+        "data-binarization",
+        "dither",
+      );
+      expect(screen.queryByTestId("one-bit-table")).toBeNull();
+    });
+
+    it("leaves the preview in colour without a thermal printer", async () => {
+      setup();
+      await screen.findAllByTestId("print-sheet");
+      expect(
+        screen.getByTestId("print-preview").getAttribute("data-binarization"),
+      ).toBeNull();
+      expect(screen.queryByTestId("one-bit-table")).toBeNull();
+    });
+  });
 });

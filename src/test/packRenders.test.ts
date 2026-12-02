@@ -3,7 +3,9 @@ import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DELIVERY_SLIP_PACK } from "../lib/templates/packs/deliverySlip";
 import { INVOICE_PACK } from "../lib/templates/packs/invoice";
+import { LABEL_40X30_PACK } from "../lib/templates/packs/label40x30";
 import { RECEIPT_PACK } from "../lib/templates/packs/receipt";
+import { RECEIPT_58_PACK } from "../lib/templates/packs/receipt58";
 import { SHIPPING_LABEL_PACK } from "../lib/templates/packs/shippingLabel";
 
 // The golden-pack fixture is generated from these modules and rendered by
@@ -46,6 +48,8 @@ const PACKS = [
     pack: DELIVERY_SLIP_PACK,
     needles: ["Leave at door if not home", "Pathao"],
   },
+  { pack: LABEL_40X30_PACK, needles: ["Green Tea", "GT-250-M", "$3.50"] },
+  { pack: RECEIPT_58_PACK, needles: ["PrintNinja Cafe", "$15.95"] },
 ] as const;
 
 function buildFixture(): string {

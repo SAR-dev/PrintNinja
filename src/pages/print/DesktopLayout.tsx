@@ -161,6 +161,8 @@ export function DesktopLayout({
             previewError={previewError}
             previewNotice={previewNotice}
             thermalWarning={paper.thermalWarning}
+            readabilityWarning={paper.readabilityWarning}
+            binarization={paper.previewBinarization}
             designW={paper.designW}
             designH={paper.designH}
             effPaperW={paper.effPaperW}

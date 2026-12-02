@@ -800,7 +800,7 @@ export type LabelPreview =
 
 /** What a prepared job looks like before it goes to the wire. */
 export interface PrepareReport {
-  /** "native", "raster", "pdf" or "browser". */
+  /** "native", "raster", "pdf", "browser" or "document-raster". */
   path: string;
   /** The recorded fallback reason, when the track's preferred path was
    * refused; null when the preferred path held. */

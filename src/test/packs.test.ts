@@ -13,7 +13,7 @@ import {
 } from "@/lib/templates/mustacheCoverage";
 
 describe("packs", () => {
-  it("has 6 packs", () => expect(PACKS.length).toBe(6));
+  it("has 8 packs", () => expect(PACKS.length).toBe(8));
   it("getPack works", () => expect(getPack("receipt")?.id).toBe("receipt"));
   it("backwards compat", () => {
     expect(newTemplateContent("Test").html).toBe(DEFAULT_TEMPLATE_HTML);

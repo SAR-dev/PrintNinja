@@ -5,6 +5,7 @@ import { SceneBitmapPreview } from "@/pages/designer/scene/SceneBitmapPreview";
 import type { PrintState } from "./types";
 import type { TemplateListRow } from "@/lib/templates/listTemplates";
 import type { LabelPreview } from "@/lib/agent/types";
+import type { Binarization } from "@/lib/render/thermalPreview";
 
 /**
  * The preview card: what will print — the rendered pages, the warnings
@@ -18,6 +19,8 @@ export function PreviewCard({
   previewError,
   previewNotice,
   thermalWarning,
+  readabilityWarning,
+  binarization,
   designW,
   designH,
   effPaperW,
@@ -36,6 +39,10 @@ export function PreviewCard({
   previewError: string;
   previewNotice: string;
   thermalWarning: string;
+  /** Small or faint text the printer's conversion would lose. */
+  readabilityWarning: string;
+  /** Set for a command-language printer: draw the preview 1-bit. */
+  binarization: Binarization | null;
   designW: number;
   designH: number;
   effPaperW: number;
@@ -81,10 +88,19 @@ export function PreviewCard({
         {thermalWarning && (
           <p
             role="alert"
-            data-testid="thermal-truncate-warning"
+            data-testid="thermal-sheets-warning"
             className="mb-2 rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning"
           >
             {thermalWarning}
+          </p>
+        )}
+        {readabilityWarning && (
+          <p
+            role="alert"
+            data-testid="thermal-readability-warning"
+            className="mb-2 rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning"
+          >
+            {readabilityWarning}
           </p>
         )}
         {previewNotice && !previewError ? (
@@ -126,6 +142,7 @@ export function PreviewCard({
               }}
               fitMode={store.fitMode}
               grayscale={store.grayscale}
+              binarization={binarization}
               title={t("print.preview_region")}
             />
           </div>

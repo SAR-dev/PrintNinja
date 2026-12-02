@@ -472,14 +472,6 @@ impl Template {
     /// Structural checks that catch a bad template before a job is
     /// queued. Geometry checks use the media's page/label/cut size.
     pub fn validate(&self) -> Result<(), TemplateError> {
-        // Track routing (plan §5.3): HTML is the document track and
-        // exists only for page media.
-        if self.format == Format::Html && !matches!(self.media, Media::Page { .. }) {
-            return Err(TemplateError::HtmlOnThermalMedia(
-                self.media.width_mm(),
-                self.media.height_mm(),
-            ));
-        }
         let w = self.media.width_mm();
         let h = self.media.height_mm();
         if !(w.is_finite() && w > 0.0 && h.is_finite() && h > 0.0) {
@@ -1000,8 +992,6 @@ impl TemplateError {
 /// A template that does not hold together.
 #[derive(Debug)]
 pub enum TemplateError {
-    /// `format: html` on label or roll media (plan §5.3).
-    HtmlOnThermalMedia(f32, f32),
     /// `format: html` but the `html` field is missing or empty.
     NoHtml,
     /// `format: html` with scene elements — the document track renders
@@ -1057,11 +1047,6 @@ pub enum TemplateError {
 impl fmt::Display for TemplateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            TemplateError::HtmlOnThermalMedia(w, h) => write!(
-                f,
-                "an HTML template needs page media (A4, letter, …); this one is \
-                 {w}×{h} mm thermal media — use format \"scene\""
-            ),
             TemplateError::NoHtml => write!(
                 f,
                 "the format is \"html\" but the template carries no HTML \
@@ -1303,8 +1288,10 @@ mod tests {
     }
 
     #[test]
-    fn an_html_template_is_rejected_on_thermal_media() {
-        let t = Template {
+    fn an_html_template_is_valid_on_thermal_media_when_it_carries_a_document() {
+        // The document track prints on label and roll media too: the
+        // planner sends it to the thermal head as raster sheets.
+        let mut t = Template {
             format: Format::Html,
             html: None,
             media: label(),
@@ -1312,22 +1299,18 @@ mod tests {
             elements: vec![],
             fonts: vec![],
         };
-        let err = t.validate().unwrap_err();
-        assert!(
-            err.to_string().contains("HTML template needs page media"),
-            "{err}"
-        );
-        assert!(!err.to_string().is_empty());
-        // The same template with its document, on page media, is fine.
-        let mut ok = Template {
-            media: Media::Page {
-                width_mm: 210.0,
-                height_mm: 297.0,
-            },
-            ..t.clone()
+        // Without its document it is still refused, on any media.
+        assert!(matches!(t.validate(), Err(TemplateError::NoHtml)));
+        t.html = Some("<html></html>".into());
+        t.validate().unwrap();
+        t.media = Media::Roll {
+            width_mm: 58.0,
+            label_height_mm: 100.0,
         };
-        ok.html = Some("<html></html>".into());
-        ok.validate().unwrap();
+        t.validate().unwrap();
+        // Scene elements still do not belong in a document.
+        t.elements = vec![text_xy(0.0, 0.0, "x", Placement::default())];
+        assert!(matches!(t.validate(), Err(TemplateError::HtmlHasElements)));
     }
 
     #[test]

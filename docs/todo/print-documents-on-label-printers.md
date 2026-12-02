@@ -14,9 +14,9 @@ Decisions made with the user:
   100 × 150 mm, 203 dpi), so jobs above that are refused up front with the
   per-job figure.
 - Single-sheet output must remain byte-identical.
-- WP2 and WP3 follow WP1; the core planner refactor stays deferred.
+- WP2 and WP3 follow WP1; the core planner parity work (4.1) was approved later.
 
-Status: in progress. Tick a box only after its change is committed.
+Status: all work packages done; hardware verification outstanding. Tick a box only after its change is committed.
 
 ## 1. WP1 — multi-sheet jobs
 
@@ -63,24 +63,46 @@ Status: in progress. Tick a box only after its change is committed.
 - [x] 2.3 Add binarization controls to the printer edit form with English and
   Japanese strings.
 
-## 3. WP3 — small-label design aids (deferred)
+## 3. WP3 — small-label design aids
 
-Deferred after WP1/WP2: preview parity (3.1), readability warnings (3.2) and
-starter packs (3.3) are UI work that depends on the binarization settings
-landing first and on the preview path, which has not been wired yet.
+- [x] 3.1 1-bit preview: the Print page draws the preview as the selected
+  command-language printer will print it. A threshold is exact (an SVG filter
+  with the Rust luminance weights and a 256-entry table); dither can only be
+  approximated, so it is shown in gray and says so. It reads the printer's
+  `binarization` and `dpi` from the saved row.
+- [x] 3.2 Readability warnings: `analyzeReadability` reads the rendered
+  document's `<style>` rules and inline styles (resolving Tailwind 4's
+  `var()` and `oklch()`) and warns about text under 18 dots tall at the
+  printer's dpi, and about grays the threshold turns white. It is static and
+  errs towards silence.
+- [x] 3.3 Starter packs: `label40x30` and `receipt58`, solid black type only,
+  nothing under 9 CSS px. Both pass the readability check in a test.
+- [x] 3.4 The old "a multi-page job prints only its first page" warning was
+  stale after WP1; it is replaced by a warning only when the job's sheet
+  count is over what one job can carry (`maxSheetsPerJob`, mirroring the Rust
+  limits).
 
-## 4. Deferred
+## 4. Core planner parity
 
-- [ ] 4.1 Core planner parity: only with explicit go-ahead.
+- [x] 4.1 The core planner routes an `html` template on label or roll media to
+  a new `OutputPath::DocumentRaster` when the printer speaks a thermal
+  language (browser capture, one sheet per label or receipt segment, the
+  printer's binarization, one unit per sheet), and to the browser PDF with a
+  recorded reason when it speaks `pdf`. `Template::validate` no longer refuses
+  `html` on thermal media (`HtmlOnThermalMedia` is gone), and the fake agent
+  mirrors both. `label_pipeline` runs the new path through the app's own
+  capture, with a 200-sheet cap and the same short-capture refusal. Not
+  exercised against a real browser or printer.
 
 ## Verification notes
 
 - Heavy Rust tests run in Docker (`pnpm test:rust`); `cargo fmt --check` and
   clippy are fine natively. Playwright uses `pnpm e2e:docker`; unit tests use
   `pnpm test`.
-- This environment has no Rust toolchain, Docker or installed pnpm deps, so
-  code written here can only be statically reviewed; compilation and tests
-  must be run where those tools exist.
+- The core crates (`pn-planner`, `pn-scene`) and the frontend were compiled and
+  tested natively when WP3 and 4.1 were done. The `src-tauri` golden tests and
+  anything needing Chromium, Docker or a printer still have to run where those
+  exist.
 - No change has been verified on real printer hardware. Every new case goes
   into `docs/TEST_CHECKLIST.md`.
 - Reproduce first with `pnpm dev:printer` / `pnpm dev:printer:raw` if a UI or

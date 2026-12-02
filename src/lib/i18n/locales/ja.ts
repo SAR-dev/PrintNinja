@@ -496,6 +496,10 @@ const ja: Translation = {
     pack_shippingLabel_desc: "4×6 ラベル — 差出人・宛先とバーコード",
     pack_kitchenTicket_name: "キッチン伝票",
     pack_kitchenTicket_desc: "80mm キッチン伝票 — 修飾と備考付き",
+    pack_label40x30_name: "商品ラベル 40×30",
+    pack_label40x30_desc: "40×30mm サーマルラベル — 価格とバーコード付き",
+    pack_receipt58_name: "レシート 58mm",
+    pack_receipt58_desc: "58mm サーマルプリンター向けのコンパクトなレシート",
     pack_blank_name: "白紙",
     pack_blank_desc: "メッセージ1件の最小テンプレート",
     pack_size: "{{w}} × {{h}} mm",
@@ -631,8 +635,15 @@ const ja: Translation = {
     // コマンド言語プリンター（ESC/POS・ZPL・TSPL・CPCL・raster）は
     // 用紙1枚分のビットマップしか描画しないため、複数ページのジョブは
     // 先頭ページのみ印刷されます。ここはプレビュー側の緩和策です。
-    thermal_truncate:
-      "このプリンターは1回につき1ページ印刷するため、複数ページのジョブでは最初のページのみ印刷されます。",
+    thermal_sheet_limit:
+      "このジョブは少なくとも {{sheets}} 枚ありますが、このラベルサイズでは1ジョブ {{max}} 枚までです。一度に印刷するレコード数を減らさないと拒否されます。",
+    readability_small:
+      "一部の文字が {{px}} px ({{dpi}} dpi で {{dots}} ドット) しかなく、印刷でつぶれる可能性があります。{{min}} ドット以上にしてください。",
+    readability_faint:
+      "薄い文字 ({{colors}}) は、このプリンターの閾値では白く抜けて印刷されます。濃い色にするか、プリンターの閾値を下げてください。",
+    preview_one_bit: "プリンターの描画どおり (白黒) に表示しています。",
+    preview_one_bit_dither:
+      "グレーで表示しています。このプリンターはディザ処理のため、階調はドットで印刷されます。",
     preview_unavailable: "プレビューを表示できません: {{error}}",
     // ラベル（scene）トラック：プレビューは保存済みのラベルプリンタで
     // ジョブを準備し、1ビットのシートを描画する。プリンタの候補は保存済みの

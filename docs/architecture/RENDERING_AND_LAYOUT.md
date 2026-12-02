@@ -135,6 +135,17 @@ that travel with the job, never as something installed on the machine.
   use the printer's built-in fonts, so the planner sends the whole job down the
   raster path and records why.
 
+- **Document track on thermal media.** A template with `format: html` on label
+  or roll media takes the planner's `document-raster` path when the printer
+  speaks ESC/POS, ZPL, TSPL or CPCL. The document is laid out on sheets the size
+  of one label or receipt segment (a document taller than a sheet continues on
+  the next), the browser captures every sheet at the head's resolution, the
+  printer's binarization turns each capture into 1-bit dots, and each sheet is
+  encoded as its own unit — so ESC/POS cuts after every sheet. A capture that
+  returns fewer sheets than the browser reports is refused, never printed
+  short, and a job is capped at 200 sheets. A printer that speaks `pdf` takes
+  the browser's PDF instead, with the reason recorded.
+
 ## One logic, two implementations
 
 Placement is the one piece of logic that exists twice — once in the browser

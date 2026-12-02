@@ -19,8 +19,8 @@ use crate::data::fetcher::{DataFetcher, FetchOptions};
 use crate::db::DbState;
 use crate::error::{AppError, AppResult};
 use crate::label_pipeline::{
-    default_model_for_language, embedded_profile_set, prepare_units, prepare_units_with_options,
-    print_units, profile_infos, report_of, resolve_profile_for_printer, validate_profile_pick,
+    default_model_for_language, embedded_profile_set, prepare_units_with_options, print_units,
+    profile_infos, report_of, resolve_profile_for_printer, validate_profile_pick,
     AppTransportFactory, JobReport, LabelPrintOptions, PrepareReport, ProfileChoice, ProfileInfo,
 };
 use crate::queue::PrintQueue;
@@ -195,19 +195,25 @@ pub async fn label_preview(
         Records::from_json(&req.records).map_err(|e| AppError::Validation(e.to_string()))?;
     let copies = req.copies.unwrap_or(1).max(1);
     let choice = choice.clone();
-    tokio::task::spawn_blocking(move || prepare_units(&template, &profile, &records, copies))
-        .await
-        .map_err(|e| AppError::Internal(format!("the preview task ended before finishing: {e}")))?
-        .map_err(|e| AppError::Validation(e.to_string()))
-        .map(|units| LabelPrepareResponse {
-            profile: choice.model,
-            profile_source: if choice.user_chosen {
-                "user"
-            } else {
-                "default"
-            },
-            report: units.report,
-        })
+    let options = LabelPrintOptions {
+        binarization: Some(stored.binarization),
+        ..LabelPrintOptions::default()
+    };
+    tokio::task::spawn_blocking(move || {
+        prepare_units_with_options(&template, &profile, &records, copies, None, &options)
+    })
+    .await
+    .map_err(|e| AppError::Internal(format!("the preview task ended before finishing: {e}")))?
+    .map_err(|e| AppError::Validation(e.to_string()))
+    .map(|units| LabelPrepareResponse {
+        profile: choice.model,
+        profile_source: if choice.user_chosen {
+            "user"
+        } else {
+            "default"
+        },
+        report: units.report,
+    })
 }
 
 /// One scene job's request: which template, which printer, which data,
@@ -389,12 +395,19 @@ pub async fn label_prepare(
     let scene_job = resolve_scene_job(&db, req.template_id, &req.printer, &req.records)?;
     let copies = req.copies.unwrap_or(1).max(1);
     let choice = scene_job.choice.clone();
+    // The document track converts to 1-bit with the printer's own setting.
+    let options = LabelPrintOptions {
+        binarization: Some(scene_job.stored.binarization),
+        ..LabelPrintOptions::default()
+    };
     tokio::task::spawn_blocking(move || {
-        prepare_units(
+        prepare_units_with_options(
             &scene_job.template,
             &scene_job.profile,
             &scene_job.records,
             copies,
+            None,
+            &options,
         )
     })
     .await
@@ -574,7 +587,8 @@ pub(crate) async fn run_label_job(
     let profile = scene_job.profile;
     let units = match tokio::task::spawn_blocking({
         let prepare_profile = profile.clone();
-        let options = run.options.clone();
+        let mut options = run.options.clone();
+        options.binarization = Some(scene_job.stored.binarization);
         move || {
             prepare_units_with_options(
                 &scene_job.template,
@@ -747,6 +761,8 @@ pub async fn label_print(
             margin_right: req.margin_right,
             margin_bottom: req.margin_bottom,
             margin_left: req.margin_left,
+            // Filled from the saved printer when the job runs.
+            binarization: None,
         },
     };
     let outcome = run_label_job(&db, &queue, None, &run).await?;

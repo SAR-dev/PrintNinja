@@ -306,11 +306,15 @@ function resolveProfile(row: {
 // "native" and ESC/POS plans "raster" deterministically.
 
 interface Plan {
-  path: "native" | "raster" | "pdf" | "browser";
+  path: "native" | "raster" | "pdf" | "browser" | "document-raster";
   fallback: string | null;
 }
 
-function plan(templateMediaKind: string, profile: EffectiveProfile): Plan {
+function plan(
+  templateMediaKind: string,
+  profile: EffectiveProfile,
+  format: "scene" | "html" = "scene",
+): Plan {
   // Roll templates print on continuous media.
   const wanted =
     templateMediaKind === "roll" ? "continuous" : templateMediaKind;
@@ -318,6 +322,20 @@ function plan(templateMediaKind: string, profile: EffectiveProfile): Plan {
     throw new Error(
       `the template's ${templateMediaKind} media is not this printer's media (${profile.media.join(", ")}) — no output path can print it`,
     );
+  }
+  // The document track: a browser PDF on page media; on a thermal head
+  // each sheet is captured and sent as raster commands.
+  if (format === "html") {
+    if (templateMediaKind === "page") {
+      return { path: "browser", fallback: null };
+    }
+    if (profile.language !== "pdf") {
+      return { path: "document-raster", fallback: null };
+    }
+    return {
+      path: "browser",
+      fallback: `the ${templateMediaKind} document needs raster output and this printer speaks pdf, not a thermal language — rendered to PDF and sent through the OS print path instead`,
+    };
   }
   if (profile.language === "pdf") {
     if (templateMediaKind === "page") return { path: "pdf", fallback: null };
@@ -396,11 +414,6 @@ export function parseScene(raw: string): Scene {
     );
   }
   if (format === "html") {
-    if (kind !== "page") {
-      throw new Error(
-        `an HTML template needs page media (A4, letter, …); this one is ${width}×${height} mm thermal media — use format "scene"`,
-      );
-    }
     if (typeof t["html"] !== "string") {
       throw new Error(
         `the format is "html" but the template carries no HTML document — put the document in the "html" field`,
@@ -786,6 +799,7 @@ function buildReport(
       })),
     };
   }
+  // The fake paginates a document to one sheet per record.
   const units = plan.path === "native" ? copies : pages * copies;
   // A deterministic per-unit byte count at the profile dpi.
   const dotBytes =
@@ -856,10 +870,7 @@ function prepareFromInputs(
       `the data is not records: 0 records — a label job prints at least one`,
     );
   }
-  const p: Plan =
-    scene.format === "html"
-      ? { path: "browser", fallback: null }
-      : plan(scene.media.kind, profile);
+  const p: Plan = plan(scene.media.kind, profile, scene.format);
   const report = buildReport(p, scene, profile, records.length, n, records);
   return {
     profile: profile.model,

@@ -59,6 +59,7 @@ fn path_word(path: OutputPath) -> &'static str {
         OutputPath::Raster => "raster",
         OutputPath::Pdf => "pdf",
         OutputPath::Browser => "browser",
+        OutputPath::DocumentRaster => "document-raster",
     }
 }
 
@@ -377,6 +378,10 @@ pub struct LabelPrintOptions {
     pub margin_right: Option<f32>,
     pub margin_bottom: Option<f32>,
     pub margin_left: Option<f32>,
+    /// How the document track turns a captured sheet into 1-bit dots on a
+    /// thermal head: the printer's own setting. `None` is the default
+    /// threshold. Scene pages are already 1-bit and ignore it.
+    pub binarization: Option<crate::render::raster::Binarization>,
 }
 
 impl LabelPrintOptions {
@@ -435,7 +440,7 @@ pub fn prepare_units_with_options(
     let planned = plan(&job, template, profile).map_err(|e| PipelineError::Media(e.to_string()))?;
     // Sheet options have no native command; print them as raster so the
     // rotation and margins are exactly what the preview showed.
-    let chosen = if options.is_default() {
+    let chosen = if options.is_default() || template.format == pn_scene::Format::Html {
         planned
     } else {
         Plan {
@@ -446,6 +451,9 @@ pub fn prepare_units_with_options(
     let (w_mm, h_mm) = page_mm(template);
     let copies = copies.max(1);
     let fonts = scene_fonts(template)?;
+
+    // The sheets the document track captured, kept for the preview.
+    let mut document_sheets: Vec<RasterPage> = Vec::new();
 
     // The units for one copy, and how the bytes are declared.
     let once = match chosen.path {
@@ -487,6 +495,19 @@ pub fn prepare_units_with_options(
             }
             units
         }
+        OutputPath::DocumentRaster => {
+            let binarization = options.binarization.unwrap_or_default();
+            let sheets = document_raster_sheets(template, profile, records, &binarization)?;
+            let mut units = Vec::with_capacity(sheets.len());
+            for page in &sheets {
+                units.push(
+                    pn_encoders::raster(std::slice::from_ref(page), profile)
+                        .map_err(|e| PipelineError::Encode(e.to_string()))?,
+                );
+            }
+            document_sheets = sheets;
+            units
+        }
     };
 
     let document_format = if matches!(chosen.path, OutputPath::Pdf | OutputPath::Browser) {
@@ -523,9 +544,26 @@ pub fn prepare_units_with_options(
             .iter()
             .map(|pdf| Preview::Pdf { pdf: pdf.clone() })
             .collect(),
+        // The captured sheets as the head will draw them.
+        OutputPath::DocumentRaster => document_sheets
+            .iter()
+            .map(|p| Preview::Bitmap {
+                width: p.bitmap.width(),
+                height: p.bitmap.height(),
+                packed: p.bitmap.to_bytes().to_vec(),
+                width_mm: p.width_mm,
+                height_mm: p.height_mm,
+            })
+            .collect(),
     };
 
-    let pages = job.outputs.iter().map(|o| o.pages.len()).sum::<usize>() as u32;
+    // A document's pages are the sheets the browser paginated it into,
+    // known only after capture; a scene's are what the job expanded to.
+    let pages = if chosen.path == OutputPath::DocumentRaster {
+        document_sheets.len() as u32
+    } else {
+        job.outputs.iter().map(|o| o.pages.len()).sum::<usize>() as u32
+    };
     let report = PrepareReport {
         path: path_word(chosen.path),
         fallback: chosen.fallback,
@@ -962,6 +1000,127 @@ pub fn report_of(result: JobResult) -> JobReport {
 /// A scratch directory for one browser render; unique per call.
 static SCRATCH_SEQ: AtomicUsize = AtomicUsize::new(0);
 
+/// The most sheets one document job may capture, whatever the records: the
+/// same cap the app's own print pipeline enforces.
+const MAX_DOCUMENT_SHEETS: usize = 200;
+
+/// Run a future to completion from the blocking thread a job is prepared on.
+fn block_on_capture<F: std::future::Future>(f: F) -> Result<F::Output, PipelineError> {
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) => Ok(handle.block_on(f)),
+        Err(_) => tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map(|rt| rt.block_on(f))
+            .map_err(|e| PipelineError::Document(format!("no runtime to capture with: {e}"))),
+    }
+}
+
+/// A captured sheet as the bitmap the encoders take: the rasterizer packs
+/// eight dots to a byte, most significant bit first, a set bit being ink.
+fn bitmap_from_capture(image: &crate::render::raster::RasterImage) -> Bitmap {
+    let (w, h) = (image.width, image.height);
+    let row_bytes = w.div_ceil(8);
+    let mut bitmap = Bitmap::new(w as u32, h as u32);
+    for y in 0..h {
+        for x in 0..w {
+            let byte = image.dots.get(y * row_bytes + x / 8).copied().unwrap_or(0);
+            if byte & (0x80 >> (x % 8)) != 0 {
+                bitmap.set(x as u32, y as u32, true);
+            }
+        }
+    }
+    bitmap
+}
+
+/// The document track on a thermal head: each record's document is laid
+/// out on sheets the size of one label or receipt segment, the browser
+/// captures every sheet at the head's own resolution, and the printer's
+/// binarization turns each capture into 1-bit dots. A document longer than
+/// one sheet gives several; a capture that comes back short is refused
+/// rather than printed with sheets missing.
+fn document_raster_sheets(
+    template: &Template,
+    profile: &Profile,
+    records: &Records,
+    binarization: &crate::render::raster::Binarization,
+) -> Result<Vec<RasterPage>, PipelineError> {
+    use crate::render::layout::{fit_to_dots, sheets_document, Margins};
+    use crate::render::raster::{dots_for_mm as head_dots_for_mm, raster_width_dots};
+    use crate::transport::PrinterLanguage;
+
+    let html = template
+        .html
+        .as_deref()
+        .ok_or_else(|| PipelineError::Document("the document template has no html".into()))?;
+    let language = match profile.profile.language {
+        pn_profiles::Language::Escpos => PrinterLanguage::Escpos,
+        pn_profiles::Language::Zpl => PrinterLanguage::Zpl,
+        pn_profiles::Language::Tspl => PrinterLanguage::Tspl,
+        pn_profiles::Language::Cpcl => PrinterLanguage::Cpcl,
+        pn_profiles::Language::Pdf => {
+            return Err(PipelineError::Document(
+                "a PDF printer takes the document as a PDF, not as raster sheets".into(),
+            ))
+        }
+    };
+    let dpi = u32::from(profile.profile.dpi.unwrap_or(203));
+    let (w_mm, h_mm) = page_mm(template);
+    let (w_mm, h_mm) = (f64::from(w_mm), f64::from(h_mm));
+    // One CSS px is one printer dot: ask for exactly the sheet's dots so
+    // nothing is resampled on the way to the head.
+    let w_px = raster_width_dots(&language, w_mm, dpi);
+    let h_px = head_dots_for_mm(h_mm, dpi);
+    let renderer = crate::render::PdfRenderer::new(scratch_dir());
+    let no_margin = Margins {
+        top: 0.0,
+        right: 0.0,
+        bottom: 0.0,
+        left: 0.0,
+    };
+
+    let mut pages = Vec::new();
+    for record in &records.0 {
+        let design = substitute(html, record);
+        // The design is the sheet: laid out at the label's size, scale 1.
+        // A document taller than the sheet continues on the next one.
+        let sheets = sheets_document(
+            &[design],
+            "actual",
+            w_mm,
+            h_mm,
+            w_mm,
+            h_mm,
+            no_margin,
+            false,
+        );
+        let raster_html = fit_to_dots(&sheets, w_px, w_mm);
+        let (captured, reported) =
+            block_on_capture(renderer.html_to_rasters(&raster_html, w_px, h_px, binarization))?
+                .map_err(|e| PipelineError::Document(e.to_string()))?;
+        if captured.is_empty() || captured.len() != reported as usize {
+            return Err(PipelineError::Document(format!(
+                "the capture returned {} of {reported} sheets; refusing to print a truncated job",
+                captured.len()
+            )));
+        }
+        for image in &captured {
+            pages.push(RasterPage::new(
+                bitmap_from_capture(image),
+                w_mm as f32,
+                h_mm as f32,
+            ));
+        }
+        if pages.len() > MAX_DOCUMENT_SHEETS {
+            return Err(PipelineError::Document(format!(
+                "the job is {} sheets or more; one job takes at most {MAX_DOCUMENT_SHEETS} — print fewer records at a time",
+                pages.len()
+            )));
+        }
+    }
+    Ok(pages)
+}
+
 fn scratch_dir() -> PathBuf {
     std::env::temp_dir().join(format!(
         "pn-print-{}-{}",
@@ -973,6 +1132,32 @@ fn scratch_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A captured sheet unpacks most-significant bit first, a set bit
+    /// being ink, and a width that is not a multiple of eight reads its
+    /// row padding as blank.
+    #[test]
+    fn a_captured_sheet_unpacks_msb_first() {
+        let mut image = crate::render::raster::RasterImage::new(10, 2);
+        image.dots[0] = 0b1000_0001; // row 0: x = 0 and x = 7
+        image.dots[1] = 0b0100_0000; // row 0: x = 9
+        image.dots[2] = 0b0000_0000; // row 1 blank
+        image.dots[3] = 0b1111_1111; // row 1 padding bits past x = 9
+        let bitmap = bitmap_from_capture(&image);
+        assert_eq!((bitmap.width(), bitmap.height()), (10, 2));
+        let ink: Vec<(u32, u32)> = (0..2)
+            .flat_map(|y| (0..10).map(move |x| (x, y)))
+            .filter(|&(x, y)| bitmap.get(x, y))
+            .collect();
+        assert_eq!(ink, vec![(0, 0), (7, 0), (9, 0)]);
+    }
+
+    /// The document track reports its own path word.
+    #[test]
+    fn the_document_raster_path_has_its_own_word() {
+        assert_eq!(path_word(OutputPath::DocumentRaster), "document-raster");
+    }
+
     use std::io::{Read, Write};
     use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, Mutex};
