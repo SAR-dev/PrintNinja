@@ -315,7 +315,7 @@ async fn list_templates(State(state): State<ApiState>) -> Result<Json<Value>, Ap
 
     let mut stmt = conn
         .prepare(
-            "SELECT t.id, t.name, t.page_w_mm, t.page_h_mm, t.orientation
+            "SELECT t.id, t.name, t.page_w_mm, t.page_h_mm, t.orientation, t.track
              FROM templates t WHERE t.sync_state <> 'deleted_pending' ORDER BY t.name",
         )
         .map_err(ApiRejection::from)?;
@@ -328,6 +328,7 @@ async fn list_templates(State(state): State<ApiState>) -> Result<Json<Value>, Ap
                 "page_w_mm": row.get::<_, i64>(2)?,
                 "page_h_mm": row.get::<_, i64>(3)?,
                 "orientation": row.get::<_, String>(4)?,
+                "track": row.get::<_, String>(5)?,
             }))
         })
         .map_err(ApiRejection::from)?
@@ -443,6 +444,35 @@ fn margin_setting(settings: &Value, name: &str) -> Result<Option<f64>, ApiReject
             "invalid_margins",
         )
     })
+}
+
+/// Print-time options for the scene (label) track. Margins come from the
+/// same validated `settings.margins` the document track uses, so an API
+/// label job lays out like the one the local Print page submits. Fit and
+/// grayscale are accepted for parity but do not change 1-bit scene art.
+fn scene_print_options(
+    settings: &Value,
+    margin_top: Option<f64>,
+    margin_right: Option<f64>,
+    margin_bottom: Option<f64>,
+    margin_left: Option<f64>,
+) -> crate::label_pipeline::LabelPrintOptions {
+    crate::label_pipeline::LabelPrintOptions {
+        orientation: settings
+            .get("orientation")
+            .and_then(|o| o.as_str())
+            .map(str::to_string),
+        fit_mode: settings
+            .get("fit")
+            .and_then(|f| f.as_str())
+            .map(str::to_string),
+        grayscale: settings.get("grayscale").and_then(|v| v.as_bool()),
+        margin_top: margin_top.map(|v| v as f32),
+        margin_right: margin_right.map(|v| v as f32),
+        margin_bottom: margin_bottom.map(|v| v as f32),
+        margin_left: margin_left.map(|v| v as f32),
+        binarization: None,
+    }
 }
 
 /// Name lookup for legacy callers: there is no HTML body in an API
@@ -821,18 +851,13 @@ async fn print_job(
             is_test: req.test.unwrap_or(false),
             requested_by_device_id: authed.device_id,
             idempotency_key: idempotency_key.clone(),
-            options: crate::label_pipeline::LabelPrintOptions {
-                orientation: settings
-                    .get("orientation")
-                    .and_then(|o| o.as_str())
-                    .map(str::to_string),
-                fit_mode: settings
-                    .get("fit")
-                    .and_then(|f| f.as_str())
-                    .map(str::to_string),
-                grayscale: settings.get("grayscale").and_then(|v| v.as_bool()),
-                ..Default::default()
-            },
+            options: scene_print_options(
+                &settings,
+                margin_top,
+                margin_right,
+                margin_bottom,
+                margin_left,
+            ),
         };
         let outcome =
             crate::commands::label::run_label_job(&state.db, &state.queue, None, &run).await;
@@ -1579,5 +1604,28 @@ impl ApiRejection {
             code: code.to_string(),
             details,
         })
+    }
+}
+
+#[cfg(test)]
+mod scene_options_tests {
+    use super::*;
+
+    #[test]
+    fn scene_jobs_forward_margins_and_sheet_options() {
+        let settings = serde_json::json!({
+            "orientation": "landscape",
+            "fit": "fill",
+            "grayscale": true
+        });
+        let options = scene_print_options(&settings, Some(1.0), Some(2.5), Some(3.0), Some(4.0));
+        assert_eq!(options.orientation.as_deref(), Some("landscape"));
+        assert_eq!(options.fit_mode.as_deref(), Some("fill"));
+        assert_eq!(options.grayscale, Some(true));
+        assert_eq!(options.margin_top, Some(1.0));
+        assert_eq!(options.margin_right, Some(2.5));
+        assert_eq!(options.margin_bottom, Some(3.0));
+        assert_eq!(options.margin_left, Some(4.0));
+        assert!(!options.is_default(), "margins must force the raster path");
     }
 }

@@ -54,6 +54,7 @@ impl Default for OpenApiSpec {
                 "/v1/templates": {
                     "get": {
                         "summary": "List templates",
+                        "description": "Name, page size, orientation and `track` (`html` document or `scene` label) for each template. A caller can use `track` to pick a data source: a scene job takes records inline from `data`, not from `data_url`.",
                         "responses": {
                             "200": { "description": "Templates, with a `count`" },                        }
                     }
