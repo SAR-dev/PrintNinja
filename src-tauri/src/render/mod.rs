@@ -592,7 +592,7 @@ impl PdfRenderer {
         .iter()
         .map(|a| a.to_string())
         .collect();
-        let sheets = count_rendered_sheets(edge_path, &html_url, &self.cache_dir)
+        let sheets = count_rendered_sheets(&edge_path, &html_url, &self.cache_dir)
             .await
             .map_err(|e| anyhow!("cannot count sheets for the one-shot render: {e}"))?;
         let capture_h = h_px.saturating_mul(sheets as usize);
@@ -966,6 +966,7 @@ async fn count_rendered_sheets(
     cache_dir: &std::path::Path,
 ) -> Result<u32> {
     let profile = cache_dir.join(format!("dom-{}", uuid::Uuid::new_v4()));
+    #[allow(unused_mut)]
     let mut args: Vec<String> = [
         "--headless=new".to_string(),
         "--disable-gpu".to_string(),
@@ -1644,7 +1645,7 @@ fn png_to_rasters(
     }
 
     let sheets = sheets.max(1) as usize;
-    if height % sheets != 0 {
+    if !height.is_multiple_of(sheets) {
         anyhow::bail!(
             "screenshot height {height} px is not a multiple of {sheets} sheets; refusing to slice a partial sheet"
         );

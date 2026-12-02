@@ -1453,7 +1453,7 @@ async fn a_two_sheet_document_sends_two_frames_in_every_language() {
         let Some(bytes) = print_sheet_job(language, 2, needle, *expected).await else {
             return;
         };
-        let count = bytes.windows(needle.len()).filter(|w| *w == needle).count();
+        let count = bytes.windows(needle.len()).filter(|w| *w == *needle).count();
         assert_eq!(
             count, *expected,
             "{language}: one frame per sheet: {bytes:?}"
@@ -1476,7 +1476,9 @@ async fn a_two_sheet_document_sends_two_frames_in_every_language() {
 
 #[tokio::test]
 async fn jobs_over_the_sheet_cap_send_nothing() {
-    let printer = VirtualPrinter::start("ok")?;
+    let Some(printer) = VirtualPrinter::start("ok") else {
+        return;
+    };
     let db = test_db();
     seed_printer(
         &db,
