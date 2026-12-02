@@ -1820,7 +1820,7 @@ dependencies = [
 
 [[package]]
 name = "golden-harness"
-version = "2026.1201.4"
+version = "2026.1202.0"
 
 [[package]]
 name = "gtk"
@@ -3473,14 +3473,14 @@ dependencies = [
 
 [[package]]
 name = "pn-browser"
-version = "2026.1201.4"
+version = "2026.1202.0"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "pn-e2e"
-version = "2026.1201.4"
+version = "2026.1202.0"
 dependencies = [
  "pn-browser",
  "pn-encoders",
@@ -3494,7 +3494,7 @@ dependencies = [
 
 [[package]]
 name = "pn-encoders"
-version = "2026.1201.4"
+version = "2026.1202.0"
 dependencies = [
  "golden-harness",
  "pn-profiles",
@@ -3505,7 +3505,7 @@ dependencies = [
 
 [[package]]
 name = "pn-job"
-version = "2026.1201.4"
+version = "2026.1202.0"
 dependencies = [
  "pn-profiles",
  "pn-transport",
@@ -3513,7 +3513,7 @@ dependencies = [
 
 [[package]]
 name = "pn-planner"
-version = "2026.1201.4"
+version = "2026.1202.0"
 dependencies = [
  "pn-encoders",
  "pn-profiles",
@@ -3523,7 +3523,7 @@ dependencies = [
 
 [[package]]
 name = "pn-profiles"
-version = "2026.1201.4"
+version = "2026.1202.0"
 dependencies = [
  "serde",
  "tempfile",
@@ -3533,7 +3533,7 @@ dependencies = [
 
 [[package]]
 name = "pn-render"
-version = "2026.1201.4"
+version = "2026.1202.0"
 dependencies = [
  "ab_glyph",
  "barcoders",
@@ -3549,7 +3549,7 @@ dependencies = [
 
 [[package]]
 name = "pn-scene"
-version = "2026.1201.4"
+version = "2026.1202.0"
 dependencies = [
  "chrono",
  "golden-harness",
@@ -3559,7 +3559,7 @@ dependencies = [
 
 [[package]]
 name = "pn-transport"
-version = "2026.1201.4"
+version = "2026.1202.0"
 
 [[package]]
 name = "png"
@@ -3657,7 +3657,7 @@ checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
 
 [[package]]
 name = "printninja"
-version = "2026.1201.4"
+version = "2026.1202.0"
 dependencies = [
  "anyhow",
  "async-trait",
