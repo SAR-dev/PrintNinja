@@ -74,7 +74,7 @@ impl JobRenderer for StubRenderer {
         _html: &str,
         w_px: usize,
         h_px: usize,
-        _binarization: &crate::render::raster::Binarization,
+        _binarization: &printninja_lib::render::raster::Binarization,
     ) -> anyhow::Result<(Vec<RasterImage>, u32)> {
         *self.seen.lock().unwrap() = Some((w_px, h_px));
         Ok((vec![self.raster.clone(); self.sheets as usize], self.sheets))
@@ -396,6 +396,121 @@ async fn command_jobs_print_every_sheet_when_the_browser_paginates() {
         .filter(|w| w[0] == b'^' && w[1] == b'X' && w[2] == b'A')
         .count();
     assert_eq!(frames, 2, "one ZPL frame per sheet: {bytes:?}");
+}
+
+/// Single-sheet output must stay byte-identical to what the pipeline sent
+/// before multi-sheet support: exactly one encoder frame for the one raster,
+/// with nothing added in front or behind. The expected bytes come from the
+/// encoder called directly, not from the code path under test.
+#[tokio::test]
+async fn single_sheet_output_is_exactly_one_encoded_frame() {
+    use printninja_lib::transport::escpos::EscPosTuning;
+    use printninja_lib::transport::label_langs::tspl::TsplTuning;
+    use printninja_lib::transport::{encode_for_language_tuned, PrinterLanguage as L};
+
+    for (name, lang) in [
+        ("zpl", L::Zpl),
+        ("tspl", L::Tspl),
+        ("escpos", L::Escpos),
+        ("cpcl", L::Cpcl),
+        ("raster", L::Raster),
+    ] {
+        let (expected, _) = encode_for_language_tuned(
+            &lang,
+            &test_raster(),
+            40.0,
+            30.0,
+            203,
+            None,
+            &TsplTuning::default(),
+            &EscPosTuning::default(),
+        )
+        .expect("encode");
+        let (bytes, _) = capture(name).await;
+        assert_eq!(bytes, expected, "{name}: single-sheet bytes changed");
+    }
+}
+
+/// A renderer that implements only the single-bitmap methods, like every
+/// test double written before multi-sheet support.
+struct SingleOnly {
+    raster: RasterImage,
+    fail: bool,
+}
+
+#[async_trait::async_trait]
+impl JobRenderer for SingleOnly {
+    async fn render(&self, _: &str, _: f64, _: f64, _: &str) -> anyhow::Result<Vec<u8>> {
+        unreachable!("not a PDF job");
+    }
+
+    async fn rasterize(
+        &self,
+        _html: &str,
+        _w_px: usize,
+        _h_px: usize,
+    ) -> anyhow::Result<(RasterImage, u32)> {
+        if self.fail {
+            return Err(anyhow::anyhow!("no browser"));
+        }
+        Ok((self.raster.clone(), 3))
+    }
+}
+
+#[tokio::test]
+async fn rasterize_sheets_default_wraps_rasterize() {
+    let renderer = SingleOnly {
+        raster: test_raster(),
+        fail: false,
+    };
+    let (rasters, sheets) = renderer
+        .rasterize_sheets("<html></html>", 16, 8, &Default::default())
+        .await
+        .expect("default wraps rasterize");
+    assert_eq!(rasters.len(), 1, "the default can only ever return one bitmap");
+    assert_eq!(rasters[0].dots, test_raster().dots);
+    assert_eq!((rasters[0].width, rasters[0].height), (16, 8));
+    // The observed count is passed through, so the pipeline's
+    // `rasters.len() != sheets` guard refuses instead of truncating.
+    assert_eq!(sheets, 3);
+}
+
+#[tokio::test]
+async fn a_default_only_renderer_reporting_several_sheets_is_refused_not_truncated() {
+    // `SingleOnly` observes 3 sheets but can only hand back one bitmap.
+    let db = test_db();
+    let (port, capture) = loopback("zpl").await;
+    seed_printer(&db, "Thermal", "zpl", port);
+    let queue = PrintQueue::new();
+    let cache = cache_dir();
+    let renderer = SingleOnly {
+        raster: test_raster(),
+        fail: false,
+    };
+    let res = run_print_with(&cache, &db, &queue, print_request("Thermal"), &renderer)
+        .await
+        .expect("pipeline");
+    assert!(!res.success, "a short capture must never print");
+    let error = res.error.unwrap_or_default();
+    assert!(error.contains("truncated"), "{error}");
+    let bytes = capture.await.expect("capture task");
+    assert!(
+        !bytes.windows(3).any(|w| w == b"^XA"),
+        "no frame may reach the printer: {bytes:?}"
+    );
+}
+
+#[tokio::test]
+async fn rasterize_sheets_default_propagates_rasterize_errors() {
+    let renderer = SingleOnly {
+        raster: test_raster(),
+        fail: true,
+    };
+    let err = renderer
+        .rasterize_sheets("<html></html>", 16, 8, &Default::default())
+        .await
+        .expect_err("a failing rasterize must fail the sheets call");
+    assert!(err.to_string().contains("no browser"), "{err}");
 }
 
 #[tokio::test]
