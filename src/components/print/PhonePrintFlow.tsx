@@ -776,6 +776,7 @@ export function PhonePrintFlow(props: PhonePrintFlowProps) {
         previewPaperH={props.previewPaperH}
         designW={props.designW}
         designH={props.designH}
+        labelOnly={props.labelOnly}
         onSpikeTest={props.onSpikeTest}
       />
 
@@ -1034,11 +1035,13 @@ function LayoutOptionsSheet({
   previewPaperH,
   designW,
   designH,
+  labelOnly,
   onSpikeTest,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   viaPc: boolean;
+  labelOnly: boolean;
   paperPreset: PaperKey;
   /** Effective paper size before orientation: what is sent and what Custom
    * starts from. */
@@ -1065,27 +1068,34 @@ function LayoutOptionsSheet({
         </DialogHeader>
         <div className="flex-1 overflow-y-auto p-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           <div className="space-y-4">
-            <PaperSizeFields
-              ids={{
-                select: "phone-paper",
-                width: "phone-paper-w",
-                height: "phone-paper-h",
-              }}
-              layout="stack"
-              paperPreset={paperPreset}
-              seedW={effPaperW}
-              seedH={effPaperH}
-              designW={designW}
-              designH={designH}
-            />
-            <p className="text-xs text-muted-foreground">
-              {t("print.paper_note", {
-                dw: designW,
-                dh: designH,
-                pw: previewPaperW,
-                ph: previewPaperH,
-              })}
-            </p>
+            {/* A scene (label) template takes its sheet size from the
+                template and the saved printer profile, so a per-print paper
+                pick would be ignored. The desktop fold already hides it. */}
+            {!labelOnly && (
+              <>
+                <PaperSizeFields
+                  ids={{
+                    select: "phone-paper",
+                    width: "phone-paper-w",
+                    height: "phone-paper-h",
+                  }}
+                  layout="stack"
+                  paperPreset={paperPreset}
+                  seedW={effPaperW}
+                  seedH={effPaperH}
+                  designW={designW}
+                  designH={designH}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t("print.paper_note", {
+                    dw: designW,
+                    dh: designH,
+                    pw: previewPaperW,
+                    ph: previewPaperH,
+                  })}
+                </p>
+              </>
+            )}
 
             <div className="space-y-1.5">
               <Label htmlFor="phone-orientation">
