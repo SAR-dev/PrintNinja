@@ -333,7 +333,12 @@ impl PdfRenderer {
         h_px: usize,
     ) -> Result<(crate::render::raster::RasterImage, u32)> {
         let (mut rasters, sheets) = self
-            .html_to_rasters(html, w_px, h_px, &crate::render::raster::Binarization::default())
+            .html_to_rasters(
+                html,
+                w_px,
+                h_px,
+                &crate::render::raster::Binarization::default(),
+            )
             .await?;
         if rasters.len() != 1 {
             anyhow::bail!(
@@ -659,8 +664,8 @@ impl PdfRenderer {
             "rendered screenshot with Edge"
         );
 
-        let rasters =
-            png_to_rasters(&png_path, sheets, binarization).map_err(|e| anyhow!("screenshot decode: {e}"))?;
+        let rasters = png_to_rasters(&png_path, sheets, binarization)
+            .map_err(|e| anyhow!("screenshot decode: {e}"))?;
 
         // Keep the newest screenshot next to last-render.pdf for debugging;
         // the per-job file is removed either way.
@@ -942,8 +947,8 @@ impl PdfRenderer {
             ));
         }
         tracing::info!("rendered screenshot with Chromium");
-        let rasters =
-            png_to_rasters(&png_path, sheets, binarization).map_err(|e| anyhow!("screenshot decode: {e}"))?;
+        let rasters = png_to_rasters(&png_path, sheets, binarization)
+            .map_err(|e| anyhow!("screenshot decode: {e}"))?;
         debug_copy(png_path, self.cache_dir.join("last-render.png"), true);
         Ok((rasters, sheets))
     }
@@ -1593,19 +1598,9 @@ pub fn sweep_leftover_edge_profiles(dir: &std::path::Path, min_age: std::time::D
 /// anti-aliased grey, so a midpoint threshold turns dark pixels into dots.
 /// Rows are walked via `line_size`, so any row padding is respected.
 ///
-/// Pure PNG logic. The Windows print path calls it, the Linux
-/// screenshot path calls it, and the unit tests exercise it on every
-/// platform.
-#[cfg(any(windows, target_os = "linux", test))]
-fn png_to_raster(path: &std::path::Path) -> Result<crate::render::raster::RasterImage> {
-    png_to_rasters(path, 1, &crate::render::raster::Binarization::default())?
-        .pop()
-        .ok_or_else(|| anyhow::anyhow!("PNG decoder returned no raster"))
-}
-
 /// Decode one tall PNG and threshold it into `sheets` bitmaps, one per
-/// `.pn-sheet`. Slicing after decoding keeps single-sheet output identical to
-/// [`png_to_raster`] and avoids decoding the same pixels N times.
+/// `.pn-sheet`. Slicing after decoding keeps a one-sheet decode identical and
+/// avoids decoding the same pixels N times.
 #[cfg(any(windows, target_os = "linux", test))]
 fn png_to_rasters(
     path: &std::path::Path,
@@ -1977,7 +1972,10 @@ mod tests {
         let dir = std::env::temp_dir();
         // 2×1: black then white — the two ends of the midpoint cut.
         let path = write_png(&dir, png::ColorType::Rgb, 2, 1, &[0, 0, 0, 255, 255, 255]);
-        let raster = png_to_raster(&path).expect("decode");
+        let raster = png_to_rasters(&path, 1, &crate::render::raster::Binarization::default())
+            .expect("decode")
+            .pop()
+            .expect("one raster");
         let _ = std::fs::remove_file(&path);
 
         assert_eq!((raster.width, raster.height), (2, 1));
@@ -1992,7 +1990,8 @@ mod tests {
         // 2×3: black row, white row, black row.
         let data = [0, 0, 0, 255, 255, 255, 0, 0, 0];
         let path = write_png(&dir, png::ColorType::Rgb, 2, 3, &data);
-        let rasters = png_to_rasters(&path, 3, &crate::render::raster::Binarization::default()).expect("slice");
+        let rasters = png_to_rasters(&path, 3, &crate::render::raster::Binarization::default())
+            .expect("slice");
         let _ = std::fs::remove_file(&path);
 
         assert_eq!(rasters.len(), 3);
@@ -2018,7 +2017,10 @@ mod tests {
 
         // Grayscale: 64 → dot, 200 → no dot.
         let path = write_png(&dir, png::ColorType::Grayscale, 2, 1, &[64, 200]);
-        let raster = png_to_raster(&path).expect("decode gray");
+        let raster = png_to_rasters(&path, 1, &crate::render::raster::Binarization::default())
+            .expect("decode gray")
+            .pop()
+            .expect("one raster");
         let _ = std::fs::remove_file(&path);
         assert!(raster.get_bit(0, 0) && !raster.get_bit(1, 0));
 
@@ -2031,7 +2033,10 @@ mod tests {
             1,
             &[64, 255, 200, 0],
         );
-        let raster = png_to_raster(&path).expect("decode gray+alpha");
+        let raster = png_to_rasters(&path, 1, &crate::render::raster::Binarization::default())
+            .expect("decode gray+alpha")
+            .pop()
+            .expect("one raster");
         let _ = std::fs::remove_file(&path);
         assert!(raster.get_bit(0, 0) && !raster.get_bit(1, 0));
 
@@ -2044,7 +2049,10 @@ mod tests {
             1,
             &[200, 50, 50, 255, 255, 255, 255, 0],
         );
-        let raster = png_to_raster(&path).expect("decode rgba");
+        let raster = png_to_rasters(&path, 1, &crate::render::raster::Binarization::default())
+            .expect("decode rgba")
+            .pop()
+            .expect("one raster");
         let _ = std::fs::remove_file(&path);
         assert!(
             raster.get_bit(0, 0),
@@ -2055,7 +2063,7 @@ mod tests {
 
     /// Cross-language contract (PLAN §4): Android thresholds on the device
     /// (`dotsFromArgb` in `AndroidPrintPlugin.kt`), desktop thresholds here
-    /// (`png_to_raster` + `RasterImage::threshold`). Both must produce the
+    /// (`png_to_rasters` + `RasterImage::threshold`). Both must produce the
     /// same bytes for the same pixels, or the same label prints differently
     /// depending on which device rendered it. The same 8×1 row is pinned to
     /// `0xAD` in the Kotlin `RasterDotsTest` golden; a drift on either side
@@ -2080,7 +2088,7 @@ mod tests {
             (10, 10, 10),
         ];
 
-        // The Rust side, exactly as png_to_raster computes it.
+        // The Rust side, exactly as the decode path computes it.
         let gray: Vec<u8> = row
             .iter()
             .map(|&(r, g, b)| {
@@ -2096,7 +2104,10 @@ mod tests {
         let rgb: Vec<u8> = row.iter().flat_map(|&(r, g, b)| [r, g, b]).collect();
         let dir = std::env::temp_dir();
         let path = write_png(&dir, png::ColorType::Rgb, 8, 1, &rgb);
-        let via_png = png_to_raster(&path).expect("decode");
+        let via_png = png_to_rasters(&path, 1, &crate::render::raster::Binarization::default())
+            .expect("decode")
+            .pop()
+            .expect("one raster");
         let _ = std::fs::remove_file(&path);
         assert_eq!(via_png.to_bytes(), vec![0xAD]);
     }

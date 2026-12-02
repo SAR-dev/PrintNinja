@@ -1432,10 +1432,7 @@ async fn print_sheet_job(
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let bytes = printer.received();
-        let count = bytes
-            .windows(needle.len())
-            .filter(|w| *w == needle)
-            .count();
+        let count = bytes.windows(needle.len()).filter(|w| *w == needle).count();
         if count >= expected || Instant::now() >= deadline {
             return Some(bytes);
         }
@@ -1456,11 +1453,11 @@ async fn a_two_sheet_document_sends_two_frames_in_every_language() {
         let Some(bytes) = print_sheet_job(language, 2, needle, *expected).await else {
             return;
         };
-        let count = bytes
-            .windows(needle.len())
-            .filter(|w| *w == needle)
-            .count();
-        assert_eq!(count, *expected, "{language}: one frame per sheet: {bytes:?}");
+        let count = bytes.windows(needle.len()).filter(|w| *w == needle).count();
+        assert_eq!(
+            count, *expected,
+            "{language}: one frame per sheet: {bytes:?}"
+        );
     }
 
     // ESC/POS also cuts after every sheet, as chosen for label stock.

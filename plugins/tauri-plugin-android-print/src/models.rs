@@ -751,11 +751,19 @@ mod tests {
             html: "<p>x</p>".to_string(),
             width_px: 320,
             height_px: 240,
+            binarization_mode: None,
+            threshold: None,
         })
         .unwrap();
         assert_eq!(
             json,
-            serde_json::json!({"html": "<p>x</p>", "widthPx": 320, "heightPx": 240})
+            serde_json::json!({
+                "html": "<p>x</p>",
+                "widthPx": 320,
+                "heightPx": 240,
+                "binarizationMode": null,
+                "threshold": null
+            })
         );
     }
 
