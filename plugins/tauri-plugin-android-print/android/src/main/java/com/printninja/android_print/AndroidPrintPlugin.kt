@@ -217,38 +217,38 @@ fun renderDots(
                         settle(Result.failure(Exception("web view gone")))
                         return
                     }
-                    // Wait for pagination, then read the real sheet count
-                    // from the DOM. A failed evaluation settles with an
-                    // error instead of printing only the first sheet.
-                    val script = "(window.__pnPaginate ? window.__pnPaginate() : Promise.resolve())." +
-                        "then(function(){return document.querySelectorAll('.pn-sheet').length})." +
-                        "catch(function(){return -1})"
-                    v.evaluateJavascript(script) { value ->
-                        val sheets = value.trim().trim('"').toIntOrNull() ?: -1
-                        if (sheets < 1) {
-                            settle(Result.failure(Exception("could not count rendered sheets")))
-                            return@evaluateJavascript
-                        }
-                        if (heightPx * sheets > MAX_CAPTURE_HEIGHT_PX) {
-                            settle(
-                                Result.failure(
-                                    Exception(
-                                        "job needs ${heightPx * sheets} px of raster surface " +
-                                            "(limit $MAX_CAPTURE_HEIGHT_PX px); this label size fits " +
-                                            "${MAX_CAPTURE_HEIGHT_PX / maxOf(heightPx, 1)} sheets per job, " +
-                                            "so print fewer sheets at a time",
+                    // `evaluateJavascript` does not await a returned Promise
+                    // (it serialises it as "{}"), so wait for the pagination
+                    // to settle by polling, then read the real sheet count
+                    // from the DOM with a plain synchronous script.
+                    whenPaginated(v) {
+                        v.evaluateJavascript(PAGINATION_SHEETS_JS) { value ->
+                            val sheets = value?.trim()?.trim('"')?.toIntOrNull() ?: -1
+                            if (sheets < 1) {
+                                settle(Result.failure(Exception("could not count rendered sheets")))
+                                return@evaluateJavascript
+                            }
+                            if (heightPx * sheets > MAX_CAPTURE_HEIGHT_PX) {
+                                settle(
+                                    Result.failure(
+                                        Exception(
+                                            "job needs ${heightPx * sheets} px of raster surface " +
+                                                "(limit $MAX_CAPTURE_HEIGHT_PX px); this label size fits " +
+                                                "${MAX_CAPTURE_HEIGHT_PX / maxOf(heightPx, 1)} sheets per job, " +
+                                                "so print fewer sheets at a time",
+                                        ),
                                     ),
-                                ),
-                            )
-                            return@evaluateJavascript
-                        }
-                        try {
-                            val rendered = captureDots(v, widthPx, heightPx, sheets, binarizationMode, threshold)
-                            files = rendered
-                            settle(Result.success(RenderedDots(rendered)))
-                        } catch (e: Exception) {
-                            files.forEach { it.delete() }
-                            settle(Result.failure(e))
+                                )
+                                return@evaluateJavascript
+                            }
+                            try {
+                                val rendered = captureDots(v, widthPx, heightPx, sheets, binarizationMode, threshold)
+                                files = rendered
+                                settle(Result.success(RenderedDots(rendered)))
+                            } catch (e: Exception) {
+                                files.forEach { it.delete() }
+                                settle(Result.failure(e))
+                            }
                         }
                     }
                 }
@@ -345,11 +345,49 @@ private const val PAGINATION_POLL_MS = 50L
 private const val PAGINATION_KICK_JS =
     "(function(){try{if(window.__pnPaginate)window.__pnPaginate()}catch(e){}return 1})()"
 
+/** The number of `.pn-sheet` elements, synchronously (never a Promise: `evaluateJavascript` cannot await one). */
+private const val PAGINATION_SHEETS_JS =
+    "(function(){return document.querySelectorAll('.pn-sheet').length})()"
+
 /** The frame count, or -1 while any frame is still loading. */
 private const val PAGINATION_FRAMES_JS =
     "(function(){try{var f=document.querySelectorAll('iframe');" +
         "for(var i=0;i<f.length;i++){var d=f[i].contentDocument;" +
         "if(!d||d.readyState!=='complete')return -1}return f.length}catch(e){return -1}})()"
+
+/**
+ * Calls [done] once the document's own pagination has settled.
+ *
+ * The layout adds a sheet for each page of content past the first from
+ * script, on the frames' `load` events (see `PAGINATE_SCRIPT` in
+ * `render/layout.rs`). `onPageFinished` is normally after those, but a
+ * page drawn too early would silently lose pages, so this kicks the
+ * pagination once more (it is idempotent) and polls until every frame has
+ * finished loading and the frame count stops changing. The wait is bounded
+ * by [PAGINATION_SETTLE_MS]: a page that never settles is drawn as it is
+ * rather than hanging the print. Runs on the main thread, like the
+ * callbacks around it.
+ */
+internal fun whenPaginated(view: WebView, done: () -> Unit) {
+    val handler = Handler(Looper.getMainLooper())
+    val deadline = SystemClock.uptimeMillis() + PAGINATION_SETTLE_MS
+    view.evaluateJavascript(PAGINATION_KICK_JS, null)
+    var previous = -2
+    fun poll() {
+        view.evaluateJavascript(PAGINATION_FRAMES_JS) { raw ->
+            val current = raw?.trim('"')?.toIntOrNull() ?: -1
+            if (paginationSettled(previous, current) ||
+                SystemClock.uptimeMillis() >= deadline
+            ) {
+                done()
+            } else {
+                previous = current
+                handler.postDelayed({ poll() }, PAGINATION_POLL_MS)
+            }
+        }
+    }
+    poll()
+}
 
 @InvokeArg
 class HtmlToPdfArgs {
@@ -614,40 +652,6 @@ class AndroidPrintPlugin(private val activity: Activity) : Plugin(activity) {
                 }
             }
         }
-    }
-
-    /**
-     * Calls [done] once the document's own pagination has settled.
-     *
-     * The layout adds a sheet for each page of content past the first from
-     * script, on the frames' `load` events (see `PAGINATE_SCRIPT` in
-     * `render/layout.rs`). `onPageFinished` is normally after those, but a
-     * page drawn too early would silently lose pages, so this kicks the
-     * pagination once more (it is idempotent) and polls until every frame has
-     * finished loading and the frame count stops changing. The wait is bounded
-     * by [PAGINATION_SETTLE_MS]: a page that never settles is drawn as it is
-     * rather than hanging the print. Runs on the main thread, like the
-     * callbacks around it.
-     */
-    private fun whenPaginated(view: WebView, done: () -> Unit) {
-        val handler = Handler(Looper.getMainLooper())
-        val deadline = SystemClock.uptimeMillis() + PAGINATION_SETTLE_MS
-        view.evaluateJavascript(PAGINATION_KICK_JS, null)
-        var previous = -2
-        fun poll() {
-            view.evaluateJavascript(PAGINATION_FRAMES_JS) { raw ->
-                val current = raw?.trim('"')?.toIntOrNull() ?: -1
-                if (paginationSettled(previous, current) ||
-                    SystemClock.uptimeMillis() >= deadline
-                ) {
-                    done()
-                } else {
-                    previous = current
-                    handler.postDelayed({ poll() }, PAGINATION_POLL_MS)
-                }
-            }
-        }
-        poll()
     }
 
     /**
